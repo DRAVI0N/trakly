@@ -305,6 +305,63 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
   background:var(--ink);transform:translateX(-50%);box-shadow:0 0 0 2px var(--field)}
 .graph-row.own .graph-marker{box-shadow:0 0 0 2px var(--tint)}
 .graph-empty{color:var(--mut);font-size:13px;padding:12px 2px}
+
+/* Export date-range sheet + printable PDF report */
+.export-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.export-actions .btn{width:100%}
+.sheet-backdrop{position:fixed;inset:0;background:rgba(10,16,4,.55);z-index:60;
+  display:flex;align-items:flex-end;justify-content:center}
+.sheet-backdrop[hidden]{display:none}
+.sheet{background:var(--card);color:var(--ink);width:100%;max-width:560px;
+  border-radius:30px 30px 0 0;padding:20px 18px calc(18px + env(safe-area-inset-bottom));
+  box-shadow:var(--shadow-lg);max-height:92vh;overflow:auto}
+@media(min-width:640px){.sheet-backdrop{align-items:center;padding:20px}
+  .sheet{border-radius:30px}}
+.sheet h2{margin:0 0 4px;font-size:20px}
+.range-opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 12px;
+  border:1.5px solid var(--line);border-radius:18px;margin-top:9px;cursor:pointer;
+  background:var(--field);font-weight:800}
+.range-opt:has(input:checked){border-color:var(--accent);background:var(--tint)}
+.range-opt input{width:22px;height:22px;accent-color:var(--accent-strong);flex:none;margin:0}
+.range-dates{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.range-dates[hidden]{display:none}
+.sheet-actions{display:grid;grid-template-columns:1fr 1.4fr;gap:10px;margin-top:16px}
+.sheet-actions .btn,.sheet-actions .ghost{width:100%}
+#printReport{display:none}
+@media print{
+  @page{margin:14mm}
+  html,body{background:#fff!important}
+  body>*{display:none!important}
+  #printReport{display:block!important;color:#172006;background:#fff;
+    font-family:Outfit,system-ui,sans-serif;font-size:12px;line-height:1.45;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact}
+  #printReport h1{font-size:24px;margin:0}
+  #printReport h2{font-size:16px;margin:22px 0 8px;break-after:avoid}
+  #printReport h3{font-size:13px;margin:14px 0 6px;break-after:avoid}
+  #printReport .pr-sub{color:#4C5C36;margin:2px 0 14px}
+  #printReport .pr-summary{display:flex;flex-wrap:wrap;gap:8px}
+  #printReport .pr-stat{border:1px solid #D2E0AC;background:#F8FBEE;border-radius:12px;
+    padding:8px 12px;min-width:105px}
+  #printReport .pr-stat small{display:block;color:#4C5C36;font-weight:800;
+    text-transform:uppercase;font-size:10px;letter-spacing:.06em}
+  #printReport .pr-stat b{font-size:19px}
+  #printReport table{width:100%;border-collapse:collapse;margin-top:6px}
+  #printReport th,#printReport td{border:1px solid #D2E0AC;padding:5px 7px;
+    text-align:left;vertical-align:top}
+  #printReport th{background:#E4EEC8}
+  #printReport tr{break-inside:avoid}
+  #printReport .pr-graph{break-inside:avoid;border:1px solid #D2E0AC;
+    border-radius:12px;padding:10px 12px;margin-top:10px;background:#F8FBEE}
+  #printReport .pr-row{display:grid;grid-template-columns:130px 1fr 74px;
+    gap:9px;align-items:center;margin-top:7px}
+  #printReport .pr-track{position:relative;height:15px;background:#E4EEC8;
+    border:1px solid #D2E0AC;border-radius:999px}
+  #printReport .pr-fill{height:100%;background:#86B800;border-radius:999px}
+  #printReport .pr-marker{position:absolute;top:-4px;bottom:-4px;width:3px;
+    background:#172006;transform:translateX(-50%)}
+  #printReport .pr-note{color:#4C5C36;margin-top:16px}
+  #printReport .pr-page{break-before:page}
+}
 </style>
 </head>
 <body>
@@ -367,6 +424,23 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
     <div class="msg" id="appMsg" role="status"></div>
   </section>
 </div>
+
+<div class="sheet-backdrop" id="exportSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="exportSheetTitle">
+    <h2 id="exportSheetTitle">Select date range</h2>
+    <p class="mut" id="exportSheetSub">Choose which entries to export.</p>
+    <div id="exportRangeOptions" role="radiogroup" aria-label="Date range"></div>
+    <div class="range-dates" id="exportCustomDates" hidden>
+      <div><label for="exportFrom">From</label><input id="exportFrom" type="date"></div>
+      <div><label for="exportTo">To</label><input id="exportTo" type="date"></div>
+    </div>
+    <div class="sheet-actions">
+      <button class="ghost" type="button" id="exportCancelBtn">Cancel</button>
+      <button class="btn green" type="button" id="exportConfirmBtn">Export PDF</button>
+    </div>
+  </div>
+</div>
+<section id="printReport" aria-hidden="true"></section>
 <script>
 (function(){
   var order=["system","light","dark","amoled"];
@@ -724,6 +798,25 @@ $("checkVerifiedBtn").addEventListener("click", async () => {
     await onAuthChanged(fb.auth.currentUser);
   } catch (e) { loginError(friendlyError(e)); }
 });
+
+$("exportCancelBtn").addEventListener("click", closeExportSheet);
+$("exportSheet").addEventListener("click", ev => {
+  if (ev.target === $("exportSheet")) closeExportSheet();
+});
+$("exportRangeOptions").addEventListener("change", ev => {
+  exportPreset = ev.target.value;
+  $("exportCustomDates").hidden = exportPreset !== "custom";
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && !$("exportSheet").hidden) closeExportSheet();
+});
+$("exportConfirmBtn").addEventListener("click", () => {
+  const range = selectedExportRange();
+  if (!range) return setMsg("Choose a valid From and To date.", true);
+  closeExportSheet();
+  if (exportFormat === "pdf") exportPDF(range); else exportCSV(range);
+});
+
 $("logoutBtn").addEventListener("click", async () => {
   pendingPhoto = null;
   editingEntryId = null;
@@ -1121,9 +1214,218 @@ function whatsappHTML() {
     "<pre>" + esc(reportText(reportDate)) + "</pre>" +
     '<button class="btn green" type="button" data-action="copy-report">Copy WhatsApp Report</button></div>';
 }
+
+/* ---------- Export date range + PDF report ---------- */
+let exportFormat = "pdf";
+let exportPreset = "month";
+const EXPORT_PRESETS = [
+  ["today", "Today"], ["yesterday", "Yesterday"],
+  ["week", "This Week"], ["month", "This Month"],
+  ["last7", "Last 7 Days"], ["last30", "Last 30 Days"],
+  ["custom", "Custom Date Range"]
+];
+function isoOf(d) {
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") +
+    "-" + String(d.getDate()).padStart(2, "0");
+}
+function addDaysISO(iso, n) {
+  const d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n);
+  return isoOf(d);
+}
+function exportRange(preset, from, to) {
+  const today = todayISO();
+  let start = today, end = today, label = "Today";
+  if (preset === "yesterday") {
+    start = end = addDaysISO(today, -1); label = "Yesterday";
+  } else if (preset === "week") {          // Monday to Sunday
+    const d = new Date(today + "T00:00:00");
+    const dow = (d.getDay() + 6) % 7;       // Mon=0 ... Sun=6
+    start = addDaysISO(today, -dow); end = addDaysISO(start, 6);
+    label = "This Week";
+  } else if (preset === "month") {
+    start = today.slice(0, 7) + "-01";
+    const d = new Date(today + "T00:00:00");
+    end = isoOf(new Date(d.getFullYear(), d.getMonth() + 1, 0));
+    label = "This Month";
+  } else if (preset === "last7") {
+    start = addDaysISO(today, -6); label = "Last 7 Days";
+  } else if (preset === "last30") {
+    start = addDaysISO(today, -29); label = "Last 30 Days";
+  } else if (preset === "custom") {
+    start = from; end = to; label = "Custom Date Range";
+  }
+  return { preset, start, end,
+    label: label + " (" + start + " to " + end + ")" };
+}
+function entriesInRange(range) {
+  return entries.filter(e => String(e.date) >= range.start &&
+    String(e.date) <= range.end)
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)) ||
+      String(a.staffName).localeCompare(String(b.staffName)));
+}
+function openExportSheet(format) {
+  exportFormat = format;
+  $("exportSheetTitle").textContent = "Select date range";
+  $("exportSheetSub").textContent = format === "pdf"
+    ? "PDF report will include summary, leaderboard, graphs and entry details for this range."
+    : "CSV will include entries in this range.";
+  $("exportConfirmBtn").textContent =
+    format === "pdf" ? "Export PDF" : "Export CSV";
+  $("exportRangeOptions").innerHTML = EXPORT_PRESETS.map(([v, label]) =>
+    '<label class="range-opt"><input type="radio" name="exportRange" value="' +
+    v + '"' + (v === exportPreset ? " checked" : "") + ">" + esc(label) +
+    "</label>").join("");
+  const today = todayISO();
+  if (!$("exportFrom").value) $("exportFrom").value = today.slice(0, 7) + "-01";
+  if (!$("exportTo").value) $("exportTo").value = today;
+  $("exportCustomDates").hidden = exportPreset !== "custom";
+  $("exportSheet").hidden = false;
+  const checked = document.querySelector(
+    'input[name="exportRange"]:checked');
+  if (checked) checked.focus();
+}
+function closeExportSheet() { $("exportSheet").hidden = true; }
+function selectedExportRange() {
+  const picked = document.querySelector('input[name="exportRange"]:checked');
+  exportPreset = picked ? picked.value : "month";
+  const range = exportRange(exportPreset,
+    $("exportFrom").value, $("exportTo").value);
+  if (exportPreset === "custom" &&
+      (!range.start || !range.end || range.start > range.end)) return null;
+  return range;
+}
+function printReportHTML(range) {
+  const list = entriesInRange(range);
+  const approved = list.filter(e => e.status === "approved");
+  const pending = list.filter(e => e.status === "pending");
+  const rejected = list.filter(e => e.status === "rejected");
+  const t = totals(approved);
+  // People: staff+manager accounts; fall back to entry owners if needed.
+  let people = users.filter(u => u.role === "staff" || u.role === "manager")
+    .map(u => ({ uid: u.uid, name: u.name, role: u.role }));
+  if (!people.length) {
+    const seen = new Map();
+    list.forEach(e => { if (!seen.has(e.staffUid))
+      seen.set(e.staffUid, { uid: e.staffUid, name: e.staffName, role: "staff" }); });
+    people = [...seen.values()];
+  }
+  people = people.map(person => {
+    const pt = totals(approved.filter(e => e.staffUid === person.uid));
+    return { ...person, t: pt, score: boardScore(pt) };
+  }).sort((a, b) => b.score - a.score ||
+    String(a.name).localeCompare(String(b.name)));
+  const stat = (label, v) => '<div class="pr-stat"><small>' + esc(label) +
+    "</small><b>" + v + "</b></div>";
+  let html = "<h1>Chak'z Sales Tracker</h1>" +
+    '<p class="pr-sub">Chakz Ayer 8 · ' + esc(range.label) +
+    "<br>Generated " + esc(todayISO()) +
+    " · Leaderboard and graphs count approved entries only.</p>" +
+    "<h2>Summary (approved)</h2><div class=\"pr-summary\">" +
+    appConfig.items.map(i => stat(i, t[i] || 0)).join("") +
+    stat("Google Reviews", t.reviews || 0) +
+    stat("Entries", list.length) + stat("Approved", approved.length) +
+    stat("Pending", pending.length) + stat("Rejected", rejected.length) +
+    "</div>";
+  // Leaderboard ranking table
+  html += "<h2>Leaderboard</h2><table><thead><tr><th>Rank</th><th>Staff</th>" +
+    appConfig.items.map(i => "<th>" + esc(i) + "</th>").join("") +
+    "<th>Reviews</th><th>Score</th></tr></thead><tbody>" +
+    (people.map((person, idx) => "<tr><td>" + (idx + 1) + "</td><td>" +
+      esc(person.name) + "</td>" +
+      appConfig.items.map(i => "<td>" + (person.t[i] || 0) + " / " +
+        (appConfig.targets[i] || 0) + "</td>").join("") +
+      "<td>" + (person.t.reviews || 0) + " / " +
+      (appConfig.targets.reviews || 0) + "</td><td>" + person.score +
+      "</td></tr>").join("") ||
+      '<tr><td colspan="6">No staff data in this range.</td></tr>') +
+    "</tbody></table>";
+  // Per-item graphs
+  html += "<h2>Graphs</h2>";
+  const series = appConfig.items.map(i => ({ key: i, label: i,
+    target: Number(appConfig.targets[i]) || 0 }))
+    .concat([{ key: "reviews", label: "Google Reviews",
+      target: Number(appConfig.targets.reviews) || 0 }]);
+  html += series.map(item => {
+    const vals = people.map(person => ({ name: person.name,
+      value: Math.max(0, Number(person.t[item.key]) || 0) }))
+      .sort((a, b) => b.value - a.value ||
+        String(a.name).localeCompare(String(b.name)));
+    const scale = Math.max(item.target, ...vals.map(v => v.value), 1);
+    const targetPct = Math.min(100, item.target / scale * 100);
+    return '<div class="pr-graph"><h3>' + esc(item.label) +
+      (item.target > 0 ? " · Target " + item.target : "") + "</h3>" +
+      (vals.map(v => '<div class="pr-row"><span>' + esc(v.name) +
+        '</span><span class="pr-track"><span class="pr-fill" style="display:block;width:' +
+        Math.min(100, v.value / scale * 100).toFixed(1) + '%"></span>' +
+        (item.target > 0 ? '<span class="pr-marker" style="left:' +
+          targetPct.toFixed(1) + '%"></span>' : "") +
+        "</span><span>" + v.value + " / " + item.target + "</span></div>")
+        .join("") || "<p>No staff data.</p>") + "</div>";
+  }).join("");
+  // Missing staff today (staff only)
+  const today = todayISO();
+  const submittedToday = new Set(entries
+    .filter(e => e.date === today && e.status !== "rejected")
+    .map(e => e.staffUid));
+  const missing = users.filter(u => u.active && u.role === "staff" &&
+    !submittedToday.has(u.uid));
+  if (users.length)
+    html += "<h2>Missing Entry List (today " + esc(today) + ")</h2><p>" +
+      (missing.length
+        ? missing.map(u => esc(u.name)).join(", ") + " — not submitted yet."
+        : "All staff have submitted today.") + "</p>";
+  // All entry details in range
+  html += '<h2 class="pr-page">Entry Details</h2><table><thead><tr>' +
+    "<th>Date</th><th>Staff</th><th>Table</th>" +
+    appConfig.items.map(i => "<th>" + esc(i) + "</th>").join("") +
+    "<th>Google Review</th><th>Status</th></tr></thead><tbody>" +
+    (list.map(e => "<tr><td>" + esc(e.date) + "</td><td>" +
+      esc(e.staffName) + "</td><td>" + esc(e.table || "-") + "</td>" +
+      appConfig.items.map(i =>
+        "<td>" + esc(fmtQty(e.qtys ? e.qtys[i] : null)) + "</td>").join("") +
+      "<td>" + (e.reviewCount || 0) +
+      (e.reviewer ? " · " + esc(e.reviewer) : "") + "</td><td>" +
+      esc(e.status) + (e.reason ? " · " + esc(e.reason) : "") +
+      "</td></tr>").join("") ||
+      '<tr><td colspan="8">No entries in this date range.</td></tr>') +
+    "</tbody></table>" +
+    '<p class="pr-note">Photo proof is not included in this PDF. ' +
+    "Open the entry in the website to see the review photo.</p>";
+  return html;
+}
+function exportCSV(range) {
+  const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+  const header = ["Date", "Staff"].concat(appConfig.items)
+    .concat(["Table", "Google reviewer", "Review count", "Status", "Reason"]);
+  const lines = [header.map(q).join(",")];
+  entriesInRange(range).forEach(e => {
+    lines.push([e.date, e.staffName]
+      .concat(appConfig.items.map(i => fmtQty(e.qtys ? e.qtys[i] : null)))
+      .concat([e.table || "-", e.reviewer || "", e.reviewCount || 0,
+               e.status, e.reason || ""])
+      .map(q).join(","));
+  });
+  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = "chakz-sales-" + range.start + "-to-" + range.end + ".csv";
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setMsg("CSV exported for " + range.label + ".");
+}
+function exportPDF(range) {
+  $("printReport").innerHTML = printReportHTML(range);
+  setMsg("Choose Save as PDF in the print screen.");
+  setTimeout(() => window.print(), 60);
+}
+
 function csvHTML() {
-  return '<div class="card" data-group="reports"><h2>Export</h2><p class="mut">Download all entries as CSV (opens in Excel).</p>' +
-    '<button class="btn" type="button" data-action="export-csv">Export CSV</button></div>';
+  return '<div class="card" data-group="reports"><h2>Export</h2>' +
+    '<p class="mut">Export entries as CSV (opens in Excel) or PDF report with leaderboard, graphs and full details. You will choose the date range first.</p>' +
+    '<div class="export-actions">' +
+    '<button class="btn" type="button" data-action="export-csv">Export CSV</button>' +
+    '<button class="btn green" type="button" data-action="export-pdf">Export PDF</button></div>' +
+    '<p class="mut">PDF: in the print screen choose <b>Save as PDF</b>.</p></div>';
 }
 function changePasswordHTML() {
   return '<div class="card" data-group="security"><h2>Change my password</h2>' +
@@ -1759,27 +2061,8 @@ $("dashboard").addEventListener("click", async ev => {
       }
     }
 
-    if (action === "export-csv") {
-      const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
-      const header = ["Date", "Staff"].concat(appConfig.items)
-        .concat(["Table", "Google reviewer", "Review count", "Status", "Reason"]);
-      const lines = [header.map(q).join(",")];
-      entries.slice().sort((a, b) => String(a.date).localeCompare(String(b.date)))
-        .forEach(e => {
-          lines.push([e.date, e.staffName]
-            .concat(appConfig.items.map(i => fmtQty(e.qtys ? e.qtys[i] : null)))
-            .concat([e.table || "-", e.reviewer || "", e.reviewCount || 0,
-                     e.status, e.reason || ""])
-            .map(q).join(","));
-        });
-      const blob = new Blob([lines.join("\n")], { type: "text/csv" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = "chakz-sales-tracker.csv";
-      a.click();
-      URL.revokeObjectURL(a.href);
-      setMsg("CSV exported.");
-    }
+    if (action === "export-csv") openExportSheet("csv");
+    if (action === "export-pdf") openExportSheet("pdf");
   } catch (e) {
     setMsg(friendlyError(e), true);
   }
