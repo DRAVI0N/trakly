@@ -201,6 +201,11 @@ th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px;
 .bulk-bar b{flex:1;min-width:130px}
 .bulk-bar .btn{width:auto;flex:1;min-width:170px}
 .actions .ghost{flex:1}
+.manager-note{margin-top:12px;padding:12px 14px;border:1.5px solid var(--accent);
+  border-radius:18px;background:var(--tint);color:var(--text);line-height:1.45}
+.manager-note b{display:block;margin-bottom:2px}
+.manager-note.rejected{border-color:#c0392b}
+.bulk-note{flex:1 1 100%}
 
 /* Light entrance motion */
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -549,6 +554,7 @@ let decidingIds = new Set();  // entries with approve/reject in flight
 let selectedIds = new Set();  // pending entries ticked for bulk approve
 let bulkBusy = false;
 let bulkProgress = "";
+let bulkNoteText = "";  // shared optional note for bulk approve
 let appConfig = { items: ["Tomahawk", "Striploin"],
                   targets: { Tomahawk: 20, Striploin: 30, reviews: 20 },
                   targetsByUid: {} };
@@ -689,6 +695,9 @@ function statusLabel(status) {
   return status === "approved" ? "Diluluskan"
     : status === "rejected" ? "Ditolak" : "Menunggu";
 }
+function managerNoteOf(e) {
+  return String((e && (e.managerNote || e.reason)) || "").trim();
+}
 function roleLabelText(role) {
   return role === "admin" ? "Pentadbir"
     : role === "manager" ? "Pengurus" : "Kakitangan";
@@ -806,7 +815,7 @@ function detectEntryNotifications(list) {
         "pending-" + e.id, "reports");
     } else {
       browserNotify("Rekod " + statusLabel(ev.kind).toLowerCase(),
-        entrySummary(e) + (e.reason ? " · " + e.reason : ""),
+        entrySummary(e) + (managerNoteOf(e) ? " · Nota: " + managerNoteOf(e) : ""),
         "decision-" + e.id, "entry");
     }
   });
@@ -1267,7 +1276,8 @@ function filterEntriesList(list, f, today) {
     if (f.range === "month" && !String(e.date).startsWith(t.slice(0, 7)))
       return false;
     if (q) {
-      const hay = [e.staffName, e.table, e.reviewer, e.date, e.status]
+      const hay = [e.staffName, e.table, e.reviewer, e.date, e.status,
+        e.managerNote, e.noteBy, e.reason]
         .join(" ").toLowerCase();
       if (!hay.includes(q)) return false;
     }
@@ -1649,7 +1659,10 @@ function bulkToolsHTML() {
   if (!pending.length)
     return '<p class="mut">Semua selesai — tiada rekod menunggu untuk diluluskan.</p>';
   const allSelected = pending.every(e => selectedIds.has(e.id));
-  let html = '<div class="bulk-tools">' +
+  let html = '<div class="bulk-note"><label for="bulkNote">Nota untuk kakitangan (pilihan, untuk kelulusan pukal)</label>' +
+    '<input id="bulkNote" type="text" maxlength="500" placeholder="Contoh: Kerja bagus, terima kasih" value="' +
+    esc(bulkNoteText) + '"' + (bulkBusy ? " disabled" : "") + '></div>' +
+    '<div class="bulk-tools">' +
     '<button class="ghost" type="button" data-action="select-all-pending"' +
     (bulkBusy ? " disabled" : "") + ">" +
     (allSelected ? "Kosongkan pilihan" : "Pilih semua yang menunggu") + "</button>" +
@@ -1694,13 +1707,16 @@ function entryCard(e, role) {
     " &middot; Meja " + esc(e.table || "-") + '<br><span class="mut">' + lines +
     (e.reviewer ? "<br>Google review: " + esc(e.reviewer) +
       " (" + (e.reviewCount || 0) + ")" : "") +
-    (e.reason ? "<br>Sebab: " + esc(e.reason) : "") +
     (duplicatePhotoEntries(e).length
       ? '<br><span class="pill warn">Amaran foto pendua</span> Foto yang sama turut digunakan oleh ' +
         duplicatePhotoEntries(e).map(x => esc(x.staffName) + " (" + esc(fmtDateMY(x.date)) + ")").join(", ")
       : "") +
     historyHTML(e) +
     "</span></span>" + statusPill(e) + "</div>";
+  if (managerNoteOf(e) && (e.status === "approved" || e.status === "rejected"))
+    html += '<div class="manager-note' + (e.status === "rejected" ? " rejected" : "") +
+      '" role="note"><b>Nota ' + (e.noteBy ? "daripada " + esc(e.noteBy) : "Pengurus") +
+      " · " + statusLabel(e.status) + '</b>' + esc(managerNoteOf(e)) + "</div>";
   if (e.photo && /^data:image\//.test(e.photo))
     html += '<button class="thumb-btn" type="button" data-photo-id="' + esc(e.id) +
       '" aria-label="Buka bukti foto oleh ' + esc(e.staffName) + ' dalam saiz besar">' +
@@ -1727,8 +1743,8 @@ function entryCard(e, role) {
         esc(e.id) + '"' + (selectedIds.has(e.id) ? " checked" : "") +
         (busy ? " disabled" : "") +
         ' aria-label="Pilih rekod oleh ' + esc(e.staffName) + '"> Pilih</label>' +
-        '<label for="reason-' + esc(e.id) + '">Sebab (wajib untuk menolak)</label>' +
-        '<input id="reason-' + esc(e.id) + '" type="text" placeholder="Sebab"' +
+        '<label for="reason-' + esc(e.id) + '">Nota untuk kakitangan (pilihan; wajib jika menolak)</label>' +
+        '<input id="reason-' + esc(e.id) + '" type="text" maxlength="500" placeholder="Tulis nota untuk kakitangan"' +
         (busy ? " disabled" : "") + '>' +
         '<div class="actions">' +
         '<button class="ghost" type="button" data-action="approve" data-id="' + esc(e.id) + '"' +
@@ -2177,7 +2193,7 @@ function printReportHTML(range) {
         "<td>" + esc(fmtQty(e.qtys ? e.qtys[i] : null)) + "</td>").join("") +
       "<td>" + (e.reviewCount || 0) +
       (e.reviewer ? " · " + esc(e.reviewer) : "") + "</td><td>" +
-      esc(statusLabel(e.status)) + (e.reason ? " · " + esc(e.reason) : "") +
+      esc(statusLabel(e.status)) + (managerNoteOf(e) ? " · Nota: " + esc(managerNoteOf(e)) : "") +
       "</td></tr>").join("") ||
       '<tr><td colspan="8">Tiada rekod dalam julat tarikh ini.</td></tr>') +
     "</tbody></table>" +
@@ -2188,13 +2204,13 @@ function printReportHTML(range) {
 function exportCSV(range) {
   const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
   const header = ["Tarikh", "Kakitangan"].concat(appConfig.items)
-    .concat(["Meja", "Pengulas Google", "Bilangan ulasan", "Status", "Sebab"]);
+    .concat(["Meja", "Pengulas Google", "Bilangan ulasan", "Status", "Nota Pengurus"]);
   const lines = [header.map(q).join(",")];
   entriesInRange(range).forEach(e => {
     lines.push([fmtDateMY(e.date), e.staffName]
       .concat(appConfig.items.map(i => fmtQty(e.qtys ? e.qtys[i] : null)))
       .concat([e.table || "-", e.reviewer || "", e.reviewCount || 0,
-               statusLabel(e.status), e.reason || ""])
+               statusLabel(e.status), managerNoteOf(e)])
       .map(q).join(","));
   });
   const blob = new Blob([lines.join("\n")], { type: "text/csv" });
@@ -2533,7 +2549,7 @@ function buildExcelWorkbook(range) {
     .concat(items.map(i => C(i, XS.header)))
     .concat([C('Meja', XS.header), C('Google Review', XS.header),
       C('Pengulas', XS.header), C('Status', XS.header),
-      C('Sebab', XS.header)]) });
+      C('Nota Pengurus', XS.header)]) });
   list.forEach((e, idx) => {
     const band = idx % 2 === 1;
     const qtyCell = i => {
@@ -2554,7 +2570,7 @@ function buildExcelWorkbook(range) {
         C(e.status ? statusLabel(e.status) : '',
           e.status === 'approved' ? XS.approved
             : e.status === 'rejected' ? XS.rejected : XS.pending),
-        C(e.reason || '', band ? XS.textBand : XS.text)]) });
+        C(managerNoteOf(e), band ? XS.textBand : XS.text)]) });
   });
   if (!list.length)
     eRows.push({ cells: [C('Tiada rekod dalam julat tarikh ini.', XS.text, eCols)] });
@@ -3070,6 +3086,10 @@ $("dashboard").addEventListener("click", ev => {
     if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
+$("dashboard").addEventListener("input", ev => {
+  if (ev.target && ev.target.id === "bulkNote")
+    bulkNoteText = ev.target.value;
+});
 $("dashboard").addEventListener("change", ev => {
   const box = ev.target.closest("[data-select]");
   if (!box || bulkBusy) return;
@@ -3134,7 +3154,7 @@ $("dashboard").addEventListener("click", async ev => {
             ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
           photo, photoHash,
           status: "pending",
-          reason: "",
+          reason: "", managerNote: "", noteBy: "",
           history,
           updatedAt: F.serverTimestamp()
         });
@@ -3157,7 +3177,7 @@ $("dashboard").addEventListener("click", async ev => {
           ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
         photo, photoHash,
         status: "pending",
-        reason: "",
+        reason: "", managerNote: "", noteBy: "",
         history: []
       };
       // Client-generated ID: offline queue + retry can never duplicate.
@@ -3297,6 +3317,10 @@ $("dashboard").addEventListener("click", async ev => {
         : selectablePending().filter(e => selectedIds.has(e.id)));
       if (!targets.length)
         return setMsg("Tiada rekod menunggu dipilih.", true);
+      const bulkNoteEl = $("bulkNote");
+      const bulkNote = ((bulkNoteEl && bulkNoteEl.value) || bulkNoteText || "").trim();
+      if (bulkNote.length > 500)
+        return setMsg("Nota terlalu panjang (maksimum 500 aksara).", true);
       if (action === "approve-all" && !confirm(
         "Luluskan semua " + targets.length + " rekod yang menunggu?"))
         return;
@@ -3314,15 +3338,19 @@ $("dashboard").addEventListener("click", async ev => {
           bulkProgress = "Meluluskan " + (done + failed + 1) + " daripada " + total + "...";
           decidingIds.add(entry.id);
           renderDashboard();
-          const line = "Diluluskan oleh " + session.name + " (" + fmtDateMY(todayISO()) + ")";
+          const line = "Diluluskan oleh " + session.name +
+            (bulkNote ? ": " + bulkNote : "") + " (" + fmtDateMY(todayISO()) + ")";
           try {
             await F.updateDoc(F.doc(fb.db, "entries", entry.id), {
-              status: "approved", reason: "",
+              status: "approved", reason: "", managerNote: bulkNote,
+              noteBy: bulkNote ? session.name : "",
               history: [...(entry.history || []), line],
               updatedAt: F.serverTimestamp()
             });
             entry.status = "approved";
             entry.reason = "";
+            entry.managerNote = bulkNote;
+            entry.noteBy = bulkNote ? session.name : "";
             entry.history = [...(entry.history || []), line];
             selectedIds.delete(entry.id);
             done++;
@@ -3334,6 +3362,7 @@ $("dashboard").addEventListener("click", async ev => {
         bulkProgress = "";
         renderDashboard();
       }
+      if (done) bulkNoteText = "";
       schedulePublishLeaderboard();
       setMsg(done + " daripada " + total + " rekod diluluskan." +
         (failed ? " " + failed + " tidak dapat diluluskan." : ""),
@@ -3353,9 +3382,9 @@ $("dashboard").addEventListener("click", async ev => {
         return setMsg("Pengurus tidak boleh meluluskan atau menolak rekod sendiri. Pentadbir mesti membuat keputusan.", true);
       const reason = ($("reason-" + entry.id).value || "").trim();
       if (action === "reject" && !reason)
-        return setMsg("Tulis sebab sebelum menolak.", true);
+        return setMsg("Tulis nota untuk kakitangan sebelum menolak.", true);
       if (reason.length > 500)
-        return setMsg("Sebab terlalu panjang (maksimum 500 aksara).", true);
+        return setMsg("Nota terlalu panjang (maksimum 500 aksara).", true);
       const status = action === "approve" ? "approved" : "rejected";
       const decisionLine = (action === "approve" ? "Diluluskan" : "Ditolak") +
         " oleh " + session.name + (reason ? ": " + reason : "") +
@@ -3366,14 +3395,18 @@ $("dashboard").addEventListener("click", async ev => {
       try {
         await F.updateDoc(F.doc(fb.db, "entries", entry.id), {
           status,
-          reason,
+          reason: action === "reject" ? reason : "",
+          managerNote: reason,
+          noteBy: reason ? session.name : "",
           history: [...(entry.history || []), decisionLine],
           updatedAt: F.serverTimestamp()
         });
         // Update locally at once so Approve/Reject/Reason disappear now;
         // onSnapshot then confirms the same state from Firestore.
         entry.status = status;
-        entry.reason = reason;
+        entry.reason = action === "reject" ? reason : "";
+        entry.managerNote = reason;
+        entry.noteBy = reason ? session.name : "";
         entry.history = [...(entry.history || []), decisionLine];
         setMsg("Rekod " + statusLabel(status).toLowerCase() + ".");
         schedulePublishLeaderboard();
@@ -3622,6 +3655,8 @@ $("dashboard").addEventListener("click", async ev => {
           status: ["pending", "approved", "rejected"].includes(raw.status)
             ? raw.status : "pending",
           reason: String(raw.reason || ""),
+          managerNote: String(raw.managerNote || raw.reason || "").slice(0, 500),
+          noteBy: String(raw.noteBy || "").slice(0, 100),
           history: Array.isArray(raw.history)
             ? raw.history.filter(h => typeof h === "string").slice(-20) : [],
           createdAt: ts(raw.createdAt), updatedAt: ts(raw.updatedAt)

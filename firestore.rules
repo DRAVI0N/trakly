@@ -89,7 +89,12 @@ service cloud.firestore {
     function validEntryFields(d) {
       return d.keys().hasOnly(['date', 'staffUid', 'staffName',
           'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'photoHash',
-          'status', 'reason', 'history', 'createdAt', 'updatedAt']) &&
+          'status', 'reason', 'managerNote', 'noteBy', 'history',
+          'createdAt', 'updatedAt']) &&
+        // Staff/Manager creating or editing own entry can never set a
+        // manager note; edit resubmit clears any previous decision note.
+        (!('managerNote' in d) || d.managerNote == '') &&
+        (!('noteBy' in d) || d.noteBy == '') &&
         (!('photoHash' in d) || d.photoHash == null ||
           (d.photoHash is string && d.photoHash.size() <= 64)) &&
         d.keys().hasAll(['date', 'staffUid', 'staffName',
@@ -144,10 +149,15 @@ service cloud.firestore {
     function validRestoreEntry(d) {
       return d.keys().hasOnly(['date', 'staffUid', 'staffName',
           'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'photoHash',
-          'status', 'reason', 'history', 'createdAt', 'updatedAt']) &&
+          'status', 'reason', 'managerNote', 'noteBy', 'history',
+          'createdAt', 'updatedAt']) &&
         d.keys().hasAll(['date', 'staffUid', 'staffName',
           'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
           'reason', 'history']) &&
+        (!('managerNote' in d) ||
+          (d.managerNote is string && d.managerNote.size() <= 500)) &&
+        (!('noteBy' in d) ||
+          (d.noteBy is string && d.noteBy.size() <= 100)) &&
         d.staffUid is string && d.staffUid.size() > 0 &&
         d.staffUid.size() <= 128 &&
         d.staffName is string && d.staffName.size() <= 100 &&
@@ -212,8 +222,8 @@ service cloud.firestore {
         request.resource.data.staffUid == resource.data.staffUid &&
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['date', 'qtys', 'table', 'reviewer', 'reviewCount',
-            'photo', 'photoHash', 'status', 'reason', 'history',
-            'updatedAt']) &&
+            'photo', 'photoHash', 'status', 'reason', 'managerNote',
+            'noteBy', 'history', 'updatedAt']) &&
         validEntryFields(request.resource.data) &&
         validHistory20(request.resource.data.history);
 
@@ -226,10 +236,19 @@ service cloud.firestore {
       allow update: if (isAdmin() ||
           (isManager() && resource.data.staffUid != request.auth.uid)) &&
         request.resource.data.diff(resource.data).affectedKeys()
-          .hasOnly(['status', 'reason', 'history', 'updatedAt']) &&
+          .hasOnly(['status', 'reason', 'managerNote', 'noteBy',
+            'history', 'updatedAt']) &&
         request.resource.data.status in ['pending', 'approved', 'rejected'] &&
         request.resource.data.reason is string &&
         request.resource.data.reason.size() <= 500 &&
+        request.resource.data.managerNote is string &&
+        request.resource.data.managerNote.size() <= 500 &&
+        request.resource.data.noteBy is string &&
+        request.resource.data.noteBy.size() <= 100 &&
+        ((request.resource.data.managerNote == '' &&
+          request.resource.data.noteBy == '') ||
+         (request.resource.data.managerNote.size() > 0 &&
+          request.resource.data.noteBy == myDoc().name)) &&
         validHistory20(request.resource.data.history);
 
       // Admin deletes any entry; Staff delete only their own.
