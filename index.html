@@ -991,13 +991,27 @@ function reportText(date) {
     if (notEntered > 0 && withQty.length)
       out += "(" + notEntered + " staff not entered)\n";
   });
-  const reviewNames = [];
+  // Google Review lines show the STAFF name (like Striploin), not the
+  // customer/reviewer name. Reviewer name stays in the entry detail.
+  const reviewByStaff = new Map();
   day.forEach(e => {
-    if (e.reviewer) e.reviewer.split(",").map(n => n.trim())
-      .filter(Boolean).forEach(n => reviewNames.push(n));
+    const count = typeof e.reviewCount === "number" ? e.reviewCount
+      : (e.reviewer ? e.reviewer.split(",").map(n => n.trim())
+          .filter(Boolean).length : 0);
+    if (!count) return;
+    const user = users.find(u => u.uid === e.staffUid);
+    const name = (user && user.name) || e.staffName || "Staff";
+    const key = e.staffUid || name;
+    const row = reviewByStaff.get(key) || { name, count: 0 };
+    row.count += count;
+    reviewByStaff.set(key, row);
   });
-  out += "\nGoogle Review: " + reviewNames.length + "\n";
-  reviewNames.forEach((n, i) => { out += (i + 1) + ". " + n + "\n"; });
+  const reviewRows = [...reviewByStaff.values()];
+  const reviewTotal = reviewRows.reduce((a, r) => a + r.count, 0);
+  out += "\nGoogle Review: " + reviewTotal + "\n";
+  reviewRows.forEach((r, i) => {
+    out += (i + 1) + ") " + r.name + " x" + r.count + "\n";
+  });
   return out.trim();
 }
 function whatsappHTML() {
