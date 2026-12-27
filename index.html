@@ -186,6 +186,20 @@ th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px;
 .thumb{max-width:160px;max-height:160px;border-radius:16px;border:1px solid var(--line);
   margin-top:10px;display:block;box-shadow:var(--shadow)}
 .actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.entry-item{border-radius:20px;padding:2px 8px;margin:0 -8px;transition:box-shadow .3s ease}
+.entry-item.flash{box-shadow:0 0 0 3px var(--accent)}
+.select-check{display:inline-flex;align-items:center;gap:10px;min-height:48px;min-width:48px;
+  padding:6px 12px 6px 6px;margin-top:10px;border:1.5px solid var(--line);border-radius:999px;
+  background:var(--field);font-weight:800;font-size:13px;cursor:pointer}
+.select-check input{width:26px;height:26px;accent-color:var(--accent-strong);flex:0 0 26px}
+.select-check.disabled{opacity:.55;cursor:not-allowed}
+.bulk-tools{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.bulk-tools .ghost{flex:1}
+.bulk-bar{position:sticky;bottom:12px;z-index:15;display:flex;gap:8px;align-items:center;
+  flex-wrap:wrap;margin-top:14px;padding:10px;background:var(--card);border:1.5px solid var(--accent);
+  border-radius:22px;box-shadow:var(--shadow)}
+.bulk-bar b{flex:1;min-width:130px}
+.bulk-bar .btn{width:auto;flex:1;min-width:170px}
 .actions .ghost{flex:1}
 
 /* Light entrance motion */
@@ -359,6 +373,9 @@ let session = null;         // {uid, name, username, role, email}
 let users = [];             // manager/admin only
 let entries = [];
 let decidingIds = new Set();  // entries with approve/reject in flight
+let selectedIds = new Set();  // pending entries ticked for bulk approve
+let bulkBusy = false;
+let bulkProgress = "";
 let appConfig = { items: ["Tomahawk", "Striploin"],
                   targets: { Tomahawk: 20, Striploin: 30, reviews: 20 } };
 let pendingPhoto = null;
@@ -780,6 +797,56 @@ function historyHTML(e) {
       ")</summary>" + hist.map(esc).join("<br>") + "</details>";
   return out;
 }
+function selectablePending() {
+  return entries.filter(e => e.status === "pending" &&
+    !(session && session.role === "manager" && e.staffUid === session.uid));
+}
+function bulkToolsHTML() {
+  const pending = selectablePending();
+  // Drop selections that are no longer pending/selectable.
+  selectedIds = new Set([...selectedIds].filter(id =>
+    pending.some(e => e.id === id)));
+  if (!pending.length)
+    return '<p class="mut">All caught up — no pending entries to approve.</p>';
+  const allSelected = pending.every(e => selectedIds.has(e.id));
+  let html = '<div class="bulk-tools">' +
+    '<button class="ghost" type="button" data-action="select-all-pending"' +
+    (bulkBusy ? " disabled" : "") + ">" +
+    (allSelected ? "Clear selection" : "Select all pending") + "</button>" +
+    '<button class="ghost" type="button" data-action="approve-all"' +
+    (bulkBusy ? " disabled" : "") + ">Approve all pending (" +
+    pending.length + ")</button></div>";
+  if (bulkProgress) html += '<p class="mut" role="status">' + esc(bulkProgress) + "</p>";
+  if (selectedIds.size)
+    html += '<div class="bulk-bar"><b>' + selectedIds.size +
+      ' selected</b><button class="btn" type="button" data-action="approve-selected"' +
+      (bulkBusy ? " disabled" : "") + ">Approve selected (" + selectedIds.size +
+      ')</button><button class="ghost" type="button" data-action="clear-selection"' +
+      (bulkBusy ? " disabled" : "") + ">Clear</button></div>";
+  return html;
+}
+function scrollToNextPending(afterId) {
+  const pending = selectablePending();
+  let next = null;
+  if (afterId) {
+    const idx = entries.findIndex(e => e.id === afterId);
+    next = pending.find(e => entries.indexOf(e) > idx) || pending[0] || null;
+  } else next = pending[0] || null;
+  const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const behavior = reduced ? "auto" : "smooth";
+  if (next) {
+    const el = document.getElementById("entry-" + next.id);
+    if (el) {
+      el.scrollIntoView({ behavior, block: "center" });
+      el.classList.add("flash");
+      setTimeout(() => el.classList.remove("flash"), reduced ? 400 : 1600);
+      return next;
+    }
+  }
+  const head = document.querySelector('[data-entries-card] h2');
+  if (head) head.scrollIntoView({ behavior, block: "start" });
+  return null;
+}
 function entryCard(e, role) {
   const lines = appConfig.items.map(i =>
     esc(i) + ": <b>" + esc(fmtQty(e.qtys ? e.qtys[i] : null)) + "</b>").join(" &middot; ");
@@ -799,11 +866,17 @@ function entryCard(e, role) {
       "</div>";
   } else if (role === "manager" && e.staffUid === session.uid) {
     if (e.status === "pending")
-      html += '<p class="mut">Your own entry — a Manager cannot approve or reject their own entry. Admin must decide it.</p>';
+      html += '<label class="select-check disabled"><input type="checkbox" disabled ' +
+        'aria-label="Cannot select your own entry"> Select</label>' +
+        '<p class="mut">Your own entry — a Manager cannot approve or reject their own entry. Admin must decide it.</p>';
   } else if (role === "manager" || role === "admin") {
     if (e.status === "pending") {
-      const busy = decidingIds.has(e.id);
-      html += '<label for="reason-' + esc(e.id) + '">Reason (needed to reject)</label>' +
+      const busy = decidingIds.has(e.id) || bulkBusy;
+      html += '<label class="select-check"><input type="checkbox" data-select="' +
+        esc(e.id) + '"' + (selectedIds.has(e.id) ? " checked" : "") +
+        (busy ? " disabled" : "") +
+        ' aria-label="Select entry by ' + esc(e.staffName) + '"> Select</label>' +
+        '<label for="reason-' + esc(e.id) + '">Reason (needed to reject)</label>' +
         '<input id="reason-' + esc(e.id) + '" type="text" placeholder="Reason"' +
         (busy ? " disabled" : "") + '>' +
         '<div class="actions">' +
@@ -1009,8 +1082,10 @@ function managerHTML() {
     sectionNavHTML([["reports", "Reports", "Laporan"], ["board", "Leaderboard", "Kedudukan"],
       ["security", "Security", "Keselamatan"]]) +
     missingHTML() + whatsappHTML() +
-    '<div class="card" data-group="reports"><h2>All staff entries</h2>' +
-    (entries.length ? entries.map(e => entryCard(e, "manager")).join("")
+    '<div class="card" data-group="reports" data-entries-card><h2>All staff entries</h2>' +
+    bulkToolsHTML() +
+    (entries.length ? entries.map(e => '<div class="entry-item" id="entry-' +
+        esc(e.id) + '">' + entryCard(e, "manager") + "</div>").join("")
                     : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
 }
@@ -1061,8 +1136,10 @@ function adminHTML() {
     (appConfig.targets.reviews || 0) + '"></div></div>' +
     '<button class="btn" type="button" data-action="save-targets" style="margin-top:12px">Save targets</button></div>' +
     missingHTML() + whatsappHTML() +
-    '<div class="card" data-group="reports"><h2>All entries (Admin can delete)</h2>' +
-    (entries.length ? entries.map(e => entryCard(e, "admin")).join("")
+    '<div class="card" data-group="reports" data-entries-card><h2>All entries (Admin can delete)</h2>' +
+    bulkToolsHTML() +
+    (entries.length ? entries.map(e => '<div class="entry-item" id="entry-' +
+        esc(e.id) + '">' + entryCard(e, "admin") + "</div>").join("")
                     : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
 }
@@ -1182,6 +1259,15 @@ $("dashboard").addEventListener("click", ev => {
     const bar = document.querySelector(".secnav");
     if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
   }
+});
+$("dashboard").addEventListener("change", ev => {
+  const box = ev.target.closest("[data-select]");
+  if (!box || bulkBusy) return;
+  if (box.checked) selectedIds.add(box.dataset.select);
+  else selectedIds.delete(box.dataset.select);
+  const y = window.scrollY;
+  renderDashboard();
+  window.scrollTo(0, y);  // ticking a box must not jump the page
 });
 $("dashboard").addEventListener("click", async ev => {
   const btn = ev.target.closest("[data-action]");
@@ -1316,6 +1402,74 @@ $("dashboard").addEventListener("click", async ev => {
       return;
     }
 
+    if (action === "select-all-pending") {
+      const pending = selectablePending();
+      const allSelected = pending.length &&
+        pending.every(e => selectedIds.has(e.id));
+      selectedIds = allSelected ? new Set()
+        : new Set(pending.map(e => e.id));
+      renderDashboard();
+      return;
+    }
+    if (action === "clear-selection") {
+      selectedIds = new Set();
+      renderDashboard();
+      return;
+    }
+    if (action === "approve-selected" || action === "approve-all") {
+      if (bulkBusy) return;
+      const targets = (action === "approve-all"
+        ? selectablePending()
+        : selectablePending().filter(e => selectedIds.has(e.id)));
+      if (!targets.length)
+        return setMsg("No pending entries selected.", true);
+      if (action === "approve-all" && !confirm(
+        "Approve all " + targets.length + " pending entries?"))
+        return;
+      bulkBusy = true;
+      let done = 0, failed = 0;
+      const total = targets.length;
+      try {
+        for (const entry of targets) {
+          // Guard again right before writing: still pending, not own (manager).
+          if (entry.status !== "pending" ||
+              (session.role === "manager" && entry.staffUid === session.uid)) {
+            failed++;
+            continue;
+          }
+          bulkProgress = "Approving " + (done + failed + 1) + " of " + total + "...";
+          decidingIds.add(entry.id);
+          renderDashboard();
+          const line = "Approved by " + session.name + " (" + todayISO() + ")";
+          try {
+            await F.updateDoc(F.doc(fb.db, "entries", entry.id), {
+              status: "approved", reason: "",
+              history: [...(entry.history || []), line],
+              updatedAt: F.serverTimestamp()
+            });
+            entry.status = "approved";
+            entry.reason = "";
+            entry.history = [...(entry.history || []), line];
+            selectedIds.delete(entry.id);
+            done++;
+          } catch (err) { failed++; }
+          finally { decidingIds.delete(entry.id); }
+        }
+      } finally {
+        bulkBusy = false;
+        bulkProgress = "";
+        renderDashboard();
+      }
+      schedulePublishLeaderboard();
+      setMsg("Approved " + done + " of " + total + " entries." +
+        (failed ? " " + failed + " could not be approved." : ""),
+        failed > 0 && done === 0);
+      const next = scrollToNextPending(null);
+      if (!next) setMsg("All caught up — approved " + done + " of " + total +
+        " entries." + (failed ? " " + failed + " failed." : ""));
+      return;
+    }
+
     if (action === "approve" || action === "reject") {
       const entry = entries.find(e => e.id === btn.dataset.id);
       if (!entry) return;
@@ -1332,6 +1486,7 @@ $("dashboard").addEventListener("click", async ev => {
       const decisionLine = (action === "approve" ? "Approved" : "Rejected") +
         " by " + session.name + (reason ? ": " + reason : "") +
         " (" + todayISO() + ")";
+      let decided = false;
       decidingIds.add(entry.id);
       renderDashboard();  // buttons disabled + "Saving..." immediately
       try {
@@ -1348,9 +1503,15 @@ $("dashboard").addEventListener("click", async ev => {
         entry.history = [...(entry.history || []), decisionLine];
         setMsg("Entry " + status + ".");
         schedulePublishLeaderboard();
+        decided = true;
       } finally {
         decidingIds.delete(entry.id);
         renderDashboard();
+        if (decided) {
+          const next = scrollToNextPending(entry.id);
+          if (!next)
+            setMsg("Entry " + status + ". All caught up — no pending entries left.");
+        }
       }
     }
 
