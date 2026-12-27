@@ -1,0 +1,170 @@
+rules_version = '2';
+
+// Chakz Sales Tracker (trakly-drav) — deny by default.
+// Roles live in users/{uid}: {name, username, role: staff|manager|admin, active}
+// Only the VERIFIED owner email may claim the first Admin profile for itself.
+// After that, only an Admin can create/change user profiles.
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+    function myDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+    function hasProfile() {
+      return signedIn() &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid));
+    }
+    function isActive() {
+      return hasProfile() && myDoc().active == true;
+    }
+    function role() {
+      return myDoc().role;
+    }
+    function isAdmin() {
+      return isActive() && role() == 'admin';
+    }
+    function isManager() {
+      return isActive() && role() == 'manager';
+    }
+    function isStaffOrManager() {
+      return isActive() && (role() == 'staff' || role() == 'manager');
+    }
+    function isOwnerClaim(uid) {
+      return signedIn() && request.auth.uid == uid &&
+        request.auth.token.email == 'dravi00n@gmail.com' &&
+        request.auth.token.email_verified == true &&
+        request.resource.data.role == 'admin' &&
+        request.resource.data.active == true &&
+        request.resource.data.name is string &&
+        request.resource.data.name.size() > 0 &&
+        request.resource.data.name.size() <= 100;
+    }
+    // Quantity: blank (null = Not entered) or a whole number in range.
+    function validQty(v) {
+      return v == null || (v is int && v >= 0 && v <= 10000);
+    }
+    // History must be a list of strings, bounded. Rules cannot loop over
+    // a list, so each index up to the bound is checked explicitly.
+    function validHistory5(h) {
+      return h is list && h.size() <= 5 &&
+          (h.size() <= 0 || h[0] is string) &&
+          (h.size() <= 1 || h[1] is string) &&
+          (h.size() <= 2 || h[2] is string) &&
+          (h.size() <= 3 || h[3] is string) &&
+          (h.size() <= 4 || h[4] is string);
+    }
+    function validHistory20(h) {
+      return h is list && h.size() <= 20 &&
+          (h.size() <= 0 || h[0] is string) &&
+          (h.size() <= 1 || h[1] is string) &&
+          (h.size() <= 2 || h[2] is string) &&
+          (h.size() <= 3 || h[3] is string) &&
+          (h.size() <= 4 || h[4] is string) &&
+          (h.size() <= 5 || h[5] is string) &&
+          (h.size() <= 6 || h[6] is string) &&
+          (h.size() <= 7 || h[7] is string) &&
+          (h.size() <= 8 || h[8] is string) &&
+          (h.size() <= 9 || h[9] is string) &&
+          (h.size() <= 10 || h[10] is string) &&
+          (h.size() <= 11 || h[11] is string) &&
+          (h.size() <= 12 || h[12] is string) &&
+          (h.size() <= 13 || h[13] is string) &&
+          (h.size() <= 14 || h[14] is string) &&
+          (h.size() <= 15 || h[15] is string) &&
+          (h.size() <= 16 || h[16] is string) &&
+          (h.size() <= 17 || h[17] is string) &&
+          (h.size() <= 18 || h[18] is string) &&
+          (h.size() <= 19 || h[19] is string);
+    }
+
+    match /users/{uid} {
+      // Own profile always readable (so inactive users see the message).
+      allow get: if signedIn() &&
+        (request.auth.uid == uid || isManager() || isAdmin());
+      allow list: if isManager() || isAdmin();
+      // Admin creates Staff/Manager profiles; verified owner claims Admin.
+      allow create: if isAdmin() || isOwnerClaim(uid);
+      // Admin manages profiles, but cannot demote or deactivate themself.
+      allow update: if isAdmin() &&
+        request.resource.data.role in ['staff', 'manager', 'admin'] &&
+        request.resource.data.active is bool &&
+        (request.auth.uid != uid ||
+          (request.resource.data.role == 'admin' &&
+           request.resource.data.active == true));
+      allow delete: if isAdmin() && request.auth.uid != uid;
+    }
+
+    match /config/{docId} {
+      allow get: if isActive();
+      allow write: if isAdmin();
+    }
+
+    match /entries/{entryId} {
+      allow get, list: if isActive() &&
+        (resource.data.staffUid == request.auth.uid || isManager() || isAdmin());
+
+      allow create: if isStaffOrManager() &&
+        request.resource.data.keys().hasOnly(['date', 'staffUid', 'staffName',
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
+          'reason', 'history', 'createdAt', 'updatedAt']) &&
+        request.resource.data.keys().hasAll(['date', 'staffUid', 'staffName',
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
+          'reason', 'history']) &&
+        request.resource.data.staffUid == request.auth.uid &&
+        request.resource.data.staffName == myDoc().name &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.reason == '' &&
+        validHistory5(request.resource.data.history) &&
+        request.resource.data.date is string &&
+        request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        request.resource.data.table is string &&
+        request.resource.data.table.size() <= 20 &&
+        request.resource.data.reviewer is string &&
+        request.resource.data.reviewer.size() <= 200 &&
+        request.resource.data.reviewCount is int &&
+        request.resource.data.reviewCount >= 0 &&
+        request.resource.data.reviewCount <= 20 &&
+        request.resource.data.qtys is map &&
+        request.resource.data.qtys.size() <= 20 &&
+        // Known menu keys are range-checked. Rules cannot iterate a map,
+        // so extra Admin-added item keys cannot each be range-checked here;
+        // the UI validates every quantity before submit.
+        (!('Tomahawk' in request.resource.data.qtys) ||
+          validQty(request.resource.data.qtys.Tomahawk)) &&
+        (!('Striploin' in request.resource.data.qtys) ||
+          validQty(request.resource.data.qtys.Striploin)) &&
+        // Review optional; photo mandatory if a review is claimed, and
+        // a photo without a reviewer name is not allowed.
+        ((request.resource.data.reviewer == '' &&
+          request.resource.data.photo == null &&
+          request.resource.data.reviewCount == 0) ||
+         (request.resource.data.reviewer.size() > 0 &&
+          request.resource.data.photo is string &&
+          request.resource.data.photo.size() > 0 &&
+          request.resource.data.photo.size() < 700000 &&
+          request.resource.data.reviewCount > 0));
+
+      // Manager/Admin may only change the review decision fields.
+      // A Manager can never approve/reject their OWN entry; Admin can.
+      allow update: if (isAdmin() ||
+          (isManager() && resource.data.staffUid != request.auth.uid)) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'reason', 'history', 'updatedAt']) &&
+        request.resource.data.status in ['pending', 'approved', 'rejected'] &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() <= 500 &&
+        validHistory20(request.resource.data.history);
+
+      allow delete: if isAdmin();
+    }
+
+    // Everything else denied.
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

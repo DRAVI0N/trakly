@@ -1,8 +1,9 @@
 "use strict";
-/* Caches only the app shell. Sales data lives in localStorage in demo mode
-   and must move to a private backend before real use. */
-const CACHE = "chakz-tracker-shell-v1";
-const SHELL = ["./", "./index.html", "./manifest.json", "./icon.svg"];
+/* App shell cache. index.html and firebase-config.js are NETWORK-FIRST so
+   a new deploy/config is never stuck behind a stale cache; only static
+   icon/manifest are cache-first. Sales data is in Firestore, never cached. */
+const CACHE = "chakz-tracker-shell-v2";
+const SHELL = ["./manifest.json", "./icon.svg"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
@@ -17,8 +18,27 @@ self.addEventListener("activate", event => {
   );
 });
 
+function isNetworkFirst(url) {
+  const path = new URL(url).pathname;
+  return path.endsWith("/") || path.endsWith("/index.html") ||
+    path.endsWith("/firebase-config.js");
+}
+
 self.addEventListener("fetch", event => {
   if (event.request.method !== "GET") return;
+  if (isNetworkFirst(event.request.url)) {
+    event.respondWith(
+      fetch(event.request)
+        .then(res => {
+          const copy = res.clone();
+          caches.open(CACHE).then(cache => cache.put(event.request, copy));
+          return res;
+        })
+        .catch(() => caches.match(event.request))
+    );
+    return;
+  }
+  // Cache-first only for static shell assets (icon, manifest).
   event.respondWith(
     caches.match(event.request).then(hit => hit || fetch(event.request))
   );

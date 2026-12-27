@@ -31,7 +31,7 @@ characters and must start with a letter.
 
 Looks free (404), shortest first:
 - salely.web.app (6)
-- trakly.web.app (6)
+- trakly-drav.web.app (6)
 - soldly.web.app (6)
 - tallyup.web.app (7)
 - trackly.web.app (7)

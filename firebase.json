@@ -1,1 +1,16 @@
-{"hosting":{"ignore":["firebase.json","**/.*","**/node_modules/**","*.bak-*","V1_PLAN.md","README.md"],"public":"."}}
+{
+  "hosting": {
+    "ignore": [
+      "firebase.json",
+      "**/.*",
+      "**/node_modules/**",
+      "*.bak-*",
+      "V1_PLAN.md",
+      "README.md",
+      "REAL_SETUP.md",
+      "firestore.rules",
+      "PUBLISH.md"
+    ],
+    "public": "."
+  }
+}
