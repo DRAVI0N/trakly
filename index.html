@@ -1510,6 +1510,9 @@ $("dashboard").addEventListener("click", async ev => {
     }
 
     if (action === "delete-entry") {
+      // Staff only: Manager has no delete permission, even for own entry.
+      if (session.role !== "staff")
+        return setMsg("Only Staff can delete their own entry. Ask Admin.", true);
       const entry = entries.find(e =>
         e.id === btn.dataset.id && e.staffUid === session.uid);
       if (!entry) return setMsg("That entry no longer exists.", true);
@@ -1640,6 +1643,9 @@ $("dashboard").addEventListener("click", async ev => {
     }
 
     if (action === "delete") {
+      // Admin only: Manager sees no Delete button and cannot delete.
+      if (session.role !== "admin")
+        return setMsg("Only Admin can delete entries.", true);
       if (!confirm("Delete this entry? This cannot be undone.")) return;
       await F.deleteDoc(F.doc(fb.db, "entries", btn.dataset.id));
       setMsg("Entry deleted.");

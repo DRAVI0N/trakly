@@ -33,6 +33,9 @@ service cloud.firestore {
     function isStaffOrManager() {
       return isActive() && (role() == 'staff' || role() == 'manager');
     }
+    function isStaff() {
+      return isActive() && role() == 'staff';
+    }
     function isOwnerClaim(uid) {
       return signedIn() && request.auth.uid == uid &&
         request.auth.token.email == 'dravi00n@gmail.com' &&
@@ -165,9 +168,10 @@ service cloud.firestore {
         request.resource.data.reason.size() <= 500 &&
         validHistory20(request.resource.data.history);
 
-      // Admin deletes any entry; Staff/Manager delete only their own.
+      // Admin deletes any entry; Staff delete only their own.
+      // Manager cannot delete any entry, including their own.
       allow delete: if isAdmin() ||
-        (isStaffOrManager() && resource.data.staffUid == request.auth.uid);
+        (isStaff() && resource.data.staffUid == request.auth.uid);
     }
 
     // Monthly totals only, published by Manager/Admin so staff can see the
