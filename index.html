@@ -832,6 +832,20 @@ $("logoutBtn").addEventListener("click", async () => {
 function boardScore(t) {
   return appConfig.items.reduce((a, i) => a + (t[i] || 0), 0) + (t.reviews || 0);
 }
+// Leaderboard lists label the manager beside their name, e.g.
+// "Azlina (Manager)"; staff names stay unchanged. Role comes from the
+// aggregate row / users list, with session as a fallback for old rows.
+function boardDisplayName(name, role, uid) {
+  let r = role;
+  if (!r && uid) {
+    const u = users.find(x => x.uid === uid);
+    if (u) r = u.role;
+    else if (session && session.uid === uid) r = session.role;
+  }
+  const clean = String(name || "Staff");
+  return r === "manager" && !/\(Manager\)\s*$/i.test(clean)
+    ? clean + " (Manager)" : clean;
+}
 function computeBoardRows(month) {
   const monthEntries = entries.filter(e =>
     String(e.date).startsWith(month) && e.status === "approved");
@@ -1043,7 +1057,7 @@ function leaderboardHTML() {
     '<div class="board-row' + (person.own ? " own" : "") + '"><div class="board-head">' +
     (person.rank ? '<span class="rank" aria-label="Rank ' + person.rank + '">' + person.rank + "</span>" : "") +
     '<span class="avatar" aria-hidden="true">' +
-    esc(initials(person.name)) + '</span><span class="person-main"><b>' + esc(person.name) + "</b>" +
+    esc(initials(person.avatarName || person.name)) + '</span><span class="person-main"><b>' + esc(person.name) + "</b>" +
     (person.sub ? '<span class="mut">' + esc(person.sub) + "</span>" : "") + "</span>" +
     (person.own ? '<span class="pill ok">You</span>' : "") + "</div>" +
     '<div class="board-metrics">' +
@@ -1063,7 +1077,9 @@ function leaderboardHTML() {
         const t = { reviews: r.reviews || 0 };
         appConfig.items.forEach(i => t[i] = (r.qtys && r.qtys[i]) ||
           (i === "Tomahawk" ? r.tomahawk : i === "Striploin" ? r.striploin : 0) || 0);
-        return { name: r.staffName, sub: r.role || "staff", t,
+        return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
+          avatarName: r.staffName,
+          sub: r.role === "manager" ? "" : (r.role || "staff"), t,
           rank: idx + 1, own: r.staffUid === session.uid };
       });
     } else {
@@ -1077,8 +1093,10 @@ function leaderboardHTML() {
     people = computeBoardRows(boardMonth).map((r, idx) => {
       const t = { reviews: r.reviews };
       appConfig.items.forEach(i => t[i] = r.qtys[i] || 0);
-      return { name: r.staffName,
-        sub: r.role + (r.active ? "" : " · inactive"), t,
+      return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
+        avatarName: r.staffName,
+        sub: (r.role === "manager" ? "" : r.role) +
+          (r.active ? "" : (r.role === "manager" ? "inactive" : " · inactive")), t,
         rank: idx + 1, own: r.staffUid === session.uid };
     });
   }
@@ -1310,12 +1328,14 @@ function printReportHTML(range) {
   if (!people.length) {
     const seen = new Map();
     list.forEach(e => { if (!seen.has(e.staffUid))
-      seen.set(e.staffUid, { uid: e.staffUid, name: e.staffName, role: "staff" }); });
+      seen.set(e.staffUid, { uid: e.staffUid, name: e.staffName }); });
     people = [...seen.values()];
   }
   people = people.map(person => {
     const pt = totals(approved.filter(e => e.staffUid === person.uid));
-    return { ...person, t: pt, score: boardScore(pt) };
+    return { ...person,
+      displayName: boardDisplayName(person.name, person.role, person.uid),
+      t: pt, score: boardScore(pt) };
   }).sort((a, b) => b.score - a.score ||
     String(a.name).localeCompare(String(b.name)));
   const stat = (label, v) => '<div class="pr-stat"><small>' + esc(label) +
@@ -1335,7 +1355,7 @@ function printReportHTML(range) {
     appConfig.items.map(i => "<th>" + esc(i) + "</th>").join("") +
     "<th>Reviews</th><th>Score</th></tr></thead><tbody>" +
     (people.map((person, idx) => "<tr><td>" + (idx + 1) + "</td><td>" +
-      esc(person.name) + "</td>" +
+      esc(person.displayName) + "</td>" +
       appConfig.items.map(i => "<td>" + (person.t[i] || 0) + " / " +
         (appConfig.targets[i] || 0) + "</td>").join("") +
       "<td>" + (person.t.reviews || 0) + " / " +
@@ -1350,7 +1370,7 @@ function printReportHTML(range) {
     .concat([{ key: "reviews", label: "Google Reviews",
       target: Number(appConfig.targets.reviews) || 0 }]);
   html += series.map(item => {
-    const vals = people.map(person => ({ name: person.name,
+    const vals = people.map(person => ({ name: person.displayName,
       value: Math.max(0, Number(person.t[item.key]) || 0) }))
       .sort((a, b) => b.value - a.value ||
         String(a.name).localeCompare(String(b.name)));
@@ -1628,7 +1648,7 @@ function xlsxSheetXML(rows, widths, opts) {
 function xlsxPeople(list) {
   const approved = list.filter(e => e.status === 'approved');
   let people = users.filter(u => u.role === 'staff' || u.role === 'manager')
-    .map(u => ({ uid: u.uid, name: u.name }));
+    .map(u => ({ uid: u.uid, name: u.name, role: u.role }));
   if (!people.length) {
     const seen = new Map();
     list.forEach(e => { if (!seen.has(e.staffUid))
@@ -1637,7 +1657,8 @@ function xlsxPeople(list) {
   }
   return people.map(p => {
     const t = totals(approved.filter(e => e.staffUid === p.uid));
-    return { name: p.name, t, score: boardScore(t) };
+    return { name: boardDisplayName(p.name, p.role, p.uid), t,
+      score: boardScore(t) };
   }).sort((a, b) => b.score - a.score ||
     String(a.name).localeCompare(String(b.name)));
 }
