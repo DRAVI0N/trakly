@@ -119,6 +119,7 @@ button{cursor:pointer;font:inherit;overflow:hidden}
 .card h2{font-size:18px;margin:0 0 8px;letter-spacing:-.015em;font-weight:800;
   padding-left:12px;border-left:4px solid var(--accent);border-radius:2px;line-height:1.3}
 .mut{color:var(--mut);font-size:13px;line-height:1.55}
+.hist summary{min-height:48px;display:flex;align-items:center;cursor:pointer;font-weight:600}
 .topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
   background:linear-gradient(135deg,var(--card),var(--tint))}
 .topbar #whoami{font-size:17px;font-weight:900;letter-spacing:-.2px}
@@ -357,6 +358,7 @@ let fb = null;              // {app, auth, db, A: auth module, F: firestore modu
 let session = null;         // {uid, name, username, role, email}
 let users = [];             // manager/admin only
 let entries = [];
+let decidingIds = new Set();  // entries with approve/reject in flight
 let appConfig = { items: ["Tomahawk", "Striploin"],
                   targets: { Tomahawk: 20, Striploin: 30, reviews: 20 } };
 let pendingPhoto = null;
@@ -769,6 +771,15 @@ function statsHTML(list) {
   return '<div class="stats">' + cells +
     '<div class="stat"><small>Google Reviews</small><b>' + t.reviews + "</b></div></div>";
 }
+function historyHTML(e) {
+  const hist = (e.history || []).filter((h, i, a) => i === 0 || h !== a[i - 1]);
+  if (!hist.length) return "";
+  let out = "<br>" + esc(hist[hist.length - 1]);
+  if (hist.length > 1)
+    out += '<details class="hist"><summary>Full history (' + hist.length +
+      ")</summary>" + hist.map(esc).join("<br>") + "</details>";
+  return out;
+}
 function entryCard(e, role) {
   const lines = appConfig.items.map(i =>
     esc(i) + ": <b>" + esc(fmtQty(e.qtys ? e.qtys[i] : null)) + "</b>").join(" &middot; ");
@@ -777,7 +788,7 @@ function entryCard(e, role) {
     (e.reviewer ? "<br>Google review: " + esc(e.reviewer) +
       " (" + (e.reviewCount || 0) + ")" : "") +
     (e.reason ? "<br>Reason: " + esc(e.reason) : "") +
-    (e.history && e.history.length ? "<br>" + e.history.map(esc).join("<br>") : "") +
+    historyHTML(e) +
     "</span></span>" + statusPill(e) + "</div>";
   if (e.photo && /^data:image\//.test(e.photo))
     html += '<img class="thumb" alt="Google review photo proof" src="' + esc(e.photo) + '">';
@@ -787,17 +798,28 @@ function entryCard(e, role) {
       '<button class="ghost" type="button" data-action="delete-entry" data-id="' + esc(e.id) + '">Delete</button>' +
       "</div>";
   } else if (role === "manager" && e.staffUid === session.uid) {
-    html += '<p class="mut">Your own entry — a Manager cannot approve or reject their own entry. Admin must decide it.</p>';
+    if (e.status === "pending")
+      html += '<p class="mut">Your own entry — a Manager cannot approve or reject their own entry. Admin must decide it.</p>';
   } else if (role === "manager" || role === "admin") {
-    html += '<label for="reason-' + esc(e.id) + '">Reason (needed to reject)</label>' +
-      '<input id="reason-' + esc(e.id) + '" type="text" placeholder="Reason">' +
-      '<div class="actions">' +
-      '<button class="ghost" type="button" data-action="approve" data-id="' + esc(e.id) + '">Approve</button>' +
-      '<button class="ghost" type="button" data-action="reject" data-id="' + esc(e.id) + '">Reject</button>' +
-      (role === "admin"
-        ? '<button class="ghost" type="button" data-action="delete" data-id="' + esc(e.id) + '">Delete</button>'
-        : "") +
-      "</div>";
+    if (e.status === "pending") {
+      const busy = decidingIds.has(e.id);
+      html += '<label for="reason-' + esc(e.id) + '">Reason (needed to reject)</label>' +
+        '<input id="reason-' + esc(e.id) + '" type="text" placeholder="Reason"' +
+        (busy ? " disabled" : "") + '>' +
+        '<div class="actions">' +
+        '<button class="ghost" type="button" data-action="approve" data-id="' + esc(e.id) + '"' +
+        (busy ? " disabled" : "") + ">" + (busy ? "Saving..." : "Approve") + "</button>" +
+        '<button class="ghost" type="button" data-action="reject" data-id="' + esc(e.id) + '"' +
+        (busy ? " disabled" : "") + ">Reject</button>" +
+        (role === "admin"
+          ? '<button class="ghost" type="button" data-action="delete" data-id="' + esc(e.id) + '">Delete</button>'
+          : "") +
+        "</div>";
+    } else if (role === "admin") {
+      html += '<div class="actions">' +
+        '<button class="ghost" type="button" data-action="delete" data-id="' + esc(e.id) + '">Delete</button>' +
+        "</div>";
+    }
   }
   return html;
 }
@@ -945,6 +967,7 @@ function staffHTML() {
   }).join("");
   const photoPreview = (pendingPhoto && /^data:image\//.test(pendingPhoto))
     ? '<img class="thumb" alt="Photo proof preview" src="' + esc(pendingPhoto) + '">' +
+      '<p class="mut">Photo saved compressed: ' + photoKB(pendingPhoto) + ' KB</p>' +
       '<div class="actions"><button class="ghost" type="button" data-action="remove-photo">Remove photo</button></div>'
     : "";
   return statsHTML(mine.filter(e => e.status !== "rejected")) +
@@ -1079,6 +1102,10 @@ function renderDashboard() {
 }
 
 /* ---------- Photo proof: compress, store in entry doc ---------- */
+function photoKB(dataUrl) {
+  // base64 data URL chars -> approx binary KB
+  return Math.max(1, Math.round(String(dataUrl).length * 3 / 4 / 1024));
+}
 function onPhotoChosen(ev) {
   const file = ev.target.files && ev.target.files[0];
   if (!file) return; // keep existing photo when editing
@@ -1090,22 +1117,34 @@ function onPhotoChosen(ev) {
   const url = URL.createObjectURL(file);
   img.onload = () => {
     URL.revokeObjectURL(url);
-    const max = 800;
-    const scale = Math.min(1, max / Math.max(img.width, img.height));
-    const canvas = document.createElement("canvas");
-    canvas.width = Math.round(img.width * scale);
-    canvas.height = Math.round(img.height * scale);
-    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
-    const dataUrl = canvas.toDataURL("image/jpeg", 0.7);
-    if (dataUrl.length > 600000) {
+    // Compress hard to save space: shrink dimension, then JPEG quality,
+    // until the data URL fits ~260k chars (~195 KB). First fit wins so
+    // review text stays as readable as possible.
+    const TARGET = 260000;
+    let dataUrl = null;
+    for (const maxDim of [720, 640, 560]) {
+      const scale = Math.min(1, maxDim / Math.max(img.width, img.height));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.max(1, Math.round(img.width * scale));
+      canvas.height = Math.max(1, Math.round(img.height * scale));
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      for (const q of [0.62, 0.55, 0.48, 0.42]) {
+        const candidate = canvas.toDataURL("image/jpeg", q);
+        if (!dataUrl || candidate.length < dataUrl.length) dataUrl = candidate;
+        if (candidate.length <= TARGET) { dataUrl = candidate; break; }
+      }
+      if (dataUrl.length <= TARGET) break;
+    }
+    if (!dataUrl || dataUrl.length > TARGET) {
       setMsg("Photo is still too large after compression. Crop the screenshot and try again.", true);
       return;
     }
     pendingPhoto = dataUrl;
     $("photoPreview").innerHTML =
       '<img class="thumb" alt="Photo proof preview" src="' + dataUrl + '">' +
+      '<p class="mut">Photo saved compressed: ' + photoKB(dataUrl) + ' KB</p>' +
       '<div class="actions"><button class="ghost" type="button" data-action="remove-photo">Remove photo</button></div>';
-    setMsg("Photo proof ready. Save the entry to attach it.");
+    setMsg("Photo proof ready (" + photoKB(dataUrl) + " KB). Save the entry to attach it.");
   };
   img.onerror = () => {
     URL.revokeObjectURL(url);
@@ -1280,6 +1319,8 @@ $("dashboard").addEventListener("click", async ev => {
     if (action === "approve" || action === "reject") {
       const entry = entries.find(e => e.id === btn.dataset.id);
       if (!entry) return;
+      if (entry.status !== "pending" || decidingIds.has(entry.id))
+        return setMsg("This entry is already " + entry.status + ".", true);
       if (session.role === "manager" && entry.staffUid === session.uid)
         return setMsg("A Manager cannot approve or reject their own entry. Admin must decide it.", true);
       const reason = ($("reason-" + entry.id).value || "").trim();
@@ -1288,17 +1329,29 @@ $("dashboard").addEventListener("click", async ev => {
       if (reason.length > 500)
         return setMsg("Reason is too long (maximum 500 characters).", true);
       const status = action === "approve" ? "approved" : "rejected";
-      await F.updateDoc(F.doc(fb.db, "entries", entry.id), {
-        status,
-        reason,
-        history: [...(entry.history || []),
-          (action === "approve" ? "Approved" : "Rejected") + " by " +
-          session.name + (reason ? ": " + reason : "") +
-          " (" + todayISO() + ")"],
-        updatedAt: F.serverTimestamp()
-      });
-      setMsg("Entry " + status + ".");
-      schedulePublishLeaderboard();
+      const decisionLine = (action === "approve" ? "Approved" : "Rejected") +
+        " by " + session.name + (reason ? ": " + reason : "") +
+        " (" + todayISO() + ")";
+      decidingIds.add(entry.id);
+      renderDashboard();  // buttons disabled + "Saving..." immediately
+      try {
+        await F.updateDoc(F.doc(fb.db, "entries", entry.id), {
+          status,
+          reason,
+          history: [...(entry.history || []), decisionLine],
+          updatedAt: F.serverTimestamp()
+        });
+        // Update locally at once so Approve/Reject/Reason disappear now;
+        // onSnapshot then confirms the same state from Firestore.
+        entry.status = status;
+        entry.reason = reason;
+        entry.history = [...(entry.history || []), decisionLine];
+        setMsg("Entry " + status + ".");
+        schedulePublishLeaderboard();
+      } finally {
+        decidingIds.delete(entry.id);
+        renderDashboard();
+      }
     }
 
     if (action === "delete") {
