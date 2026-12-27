@@ -1,9 +1,9 @@
 "use strict";
 /* App shell cache. index.html and firebase-config.js are NETWORK-FIRST so
    a new deploy/config is never stuck behind a stale cache; only static
-   icon/manifest are cache-first. Sales data is in Firestore, never cached. */
-const CACHE = "chakz-tracker-shell-v2";
-const SHELL = ["./manifest.json", "./icon.svg"];
+   icons are cache-first; manifest is network-first so icon updates reach installed apps. Sales data is in Firestore, never cached. */
+const CACHE = "chakz-tracker-shell-v3";
+const SHELL = ["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(CACHE).then(cache => cache.addAll(SHELL)));
@@ -21,7 +21,7 @@ self.addEventListener("activate", event => {
 function isNetworkFirst(url) {
   const path = new URL(url).pathname;
   return path.endsWith("/") || path.endsWith("/index.html") ||
-    path.endsWith("/firebase-config.js");
+    path.endsWith("/firebase-config.js") || path.endsWith("/manifest.json");
 }
 
 self.addEventListener("fetch", event => {
@@ -38,7 +38,7 @@ self.addEventListener("fetch", event => {
     );
     return;
   }
-  // Cache-first only for static shell assets (icon, manifest).
+  // Cache-first only for static shell assets (icons).
   event.respondWith(
     caches.match(event.request).then(hit => hit || fetch(event.request))
   );
