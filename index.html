@@ -508,6 +508,15 @@ html.booting .wrap{visibility:hidden}
   animation:bootBar 1.15s ease-in-out infinite}
 @keyframes bootBar{0%{transform:translateX(-110%)}100%{transform:translateX(260%)}}
 @media (prefers-reduced-motion:reduce){.boot-bar i{width:100%;transform:none}}
+/* Goodbye fallback: browsers cannot always close their own tab, so if
+   Exit could not close/leave, the app UI is replaced by this screen. */
+#goodbyeScreen{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;
+  padding:24px;background:linear-gradient(160deg,var(--hero-1),var(--bg) 62%,var(--tint));
+  color:var(--ink)}
+#goodbyeScreen[hidden]{display:none}
+.goodbye-inner{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
+.goodbye-title{font-size:28px;font-weight:850;letter-spacing:-.02em;margin-top:14px}
+.goodbye-sub{color:var(--mut);font-size:15px;font-weight:700;max-width:320px}
 </style>
 </head>
 <body>
@@ -652,6 +661,13 @@ html.booting .wrap{visibility:hidden}
     </div>
   </div>
 </div>
+<div id="goodbyeScreen" role="status" hidden>
+  <div class="goodbye-inner">
+    <div class="boot-logo"><img src="logo.svg" alt=""></div>
+    <div class="goodbye-title" id="goodbyeTitle">Aplikasi telah ditutup.</div>
+    <div class="goodbye-sub" id="goodbyeSub">Anda boleh menutup tab ini sekarang.</div>
+  </div>
+</div>
 <section id="printReport" aria-hidden="true"></section>
 <script>
 /* ---------- Language: English default, Bahasa Melayu switchable ----------
@@ -672,6 +688,8 @@ html.booting .wrap{visibility:hidden}
     "Keluar daripada Chakz Penjejak Jualan?": "Exit Chakz Sales Tracker?",
     "Anda pasti mahu keluar daripada aplikasi?": "Are you sure you want to exit the app?",
     "Kekal": "Stay", "Keluar": "Exit",
+    "Aplikasi telah ditutup.": "App closed.",
+    "Anda boleh menutup tab ini sekarang.": "You can close this tab now.",
     "Tema: Sistem": "Theme: System", "Tema: Cerah": "Theme: Light",
     "Tema: Gelap": "Theme: Dark", "Tema: AMOLED": "Theme: AMOLED",
     "Tukar tema": "Change theme",
@@ -1358,11 +1376,14 @@ function applySection() {
    modal/viewer first, then returns to the previous section/action.
    At the root (home or login) Back shows an exit confirmation popup
    instead of leaving instantly. A sentinel entry below the root
-   makes that first root Back interceptable; Stay re-arms the guard,
-   Exit traverses past the sentinel (and tries window.close). */
+   makes that first root Back interceptable; Stay re-arms the guard.
+   Exit tries window.close() (installed PWA first), then traverses
+   past the sentinel; a browser tab cannot always close itself, so
+   if still open after 600ms a goodbye screen replaces the app UI. */
 let backStack = [{ kind: "root" }];
 let backCur = 0;
 let backReady = false;
+let exitingApp = false;
 function backUrl() { return location.pathname + location.search; }
 function backPush(action) {
   if (!backReady) return;
@@ -1428,6 +1449,53 @@ function showExitPopup() {
   $("exitStayBtn").focus();
 }
 function hideExitPopup() { $("exitSheet").hidden = true; }
+function showGoodbyeScreen() {
+  const ms = window.traklyLang === "ms";
+  $("goodbyeTitle").textContent = ms ? "Aplikasi telah ditutup." : "App closed.";
+  $("goodbyeSub").textContent = ms
+    ? "Anda boleh menutup tab ini sekarang."
+    : "You can close this tab now.";
+  hideExitPopup();
+  closeExportSheet(); closePhotoViewer();
+  const toast = $("appToast"); if (toast) toast.hidden = true;
+  const wrap = document.querySelector(".wrap");
+  if (wrap) wrap.style.display = "none";
+  $("goodbyeScreen").hidden = false;
+  document.title = ms ? "Chakz Penjejak Jualan" : "Chakz Sales Tracker";
+}
+function exitApp() {
+  if (exitingApp) return;
+  exitingApp = true;
+  hideExitPopup();
+  const standalone = (window.matchMedia &&
+      window.matchMedia("(display-mode: standalone)").matches) ||
+    window.navigator.standalone === true;
+  // Installed PWA: closing the window is the real exit, try it first.
+  // Normal tab: window.close() only works for script-opened tabs, so
+  // it usually no-ops and the history traversal below does the leaving.
+  try { window.close(); } catch (e) {}
+  if (!standalone) {
+    setTimeout(() => {
+      if (!exitingApp) return;
+      // Leave past the sentinel to whatever was before the app.
+      try { history.go(-2); } catch (e) {}
+    }, 150);
+  } else {
+    setTimeout(() => {
+      if (!exitingApp) return;
+      try { history.go(-2); } catch (e) {}
+    }, 250);
+  }
+  // Still here after 600ms: the browser would not close/leave (common
+  // for a directly-opened Chrome tab / PWA). Replace the app with a
+  // goodbye screen so Exit visibly does something final, then make one
+  // last close attempt from that clean state.
+  setTimeout(() => {
+    if (!exitingApp) return;
+    showGoodbyeScreen();
+    try { window.close(); } catch (e) {}
+  }, 600);
+}
 function requestCloseModal(id, directClose) {
   const top = backStack[backCur];
   if (backReady && top && top.kind === "modal" && top.id === id && backCur > 0)
@@ -1448,6 +1516,7 @@ function initBackGuard() {
     }
   } catch (e) {}
   window.addEventListener("popstate", ev => {
+    if (exitingApp) return; // leaving: never re-arm or show the popup
     const idx = ev.state && typeof ev.state.traklyBack === "number"
       ? ev.state.traklyBack : null;
     if (idx === null) return;
@@ -1475,14 +1544,7 @@ function initBackGuard() {
   document.addEventListener("keydown", ev => {
     if (ev.key === "Escape" && !$("exitSheet").hidden) hideExitPopup();
   });
-  $("exitGoBtn").addEventListener("click", () => {
-    hideExitPopup();
-    // Leave past the sentinel to whatever was before the app.
-    // In an installed PWA opened directly there may be no previous
-    // entry, so also try closing the window/app.
-    try { history.go(-2); } catch (e) {}
-    setTimeout(() => { try { window.close(); } catch (e) {} }, 350);
-  });
+  $("exitGoBtn").addEventListener("click", exitApp);
 }
 initBackGuard();
 
