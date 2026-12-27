@@ -703,7 +703,7 @@ function staffHTML() {
     '<div class="card"><h2>My entries</h2>' +
     (mine.length ? mine.map(e => entryCard(e, "staff")).join("")
                  : '<p class="mut">No entry yet.</p>') +
-    "</div>" + changePasswordHTML() + leaderboardHTML();
+    "</div>" + leaderboardHTML();
 }
 function managerHTML() {
   return statsHTML(entries.filter(e => e.status !== "rejected")) +
@@ -736,7 +736,7 @@ function adminHTML() {
     '<option value="staff">Staff</option><option value="manager">Manager</option></select>' +
     '<label for="newPass">Temporary password</label>' +
     '<input id="newPass" type="password" autocomplete="new-password" placeholder="Minimum 6 characters">' +
-    '<p class="mut">Give this temporary password to the staff member. They change it themselves after login under "Change my password". Admin cannot change another person\'s password in this free version.</p>' +
+    '<p class="mut">Give this password to the staff member. Staff cannot change their own password. Admin cannot change another person\'s password in this free version.</p>' +
     '<button class="btn" type="button" data-action="create-account" style="margin-top:12px">Create account</button></div>' +
     '<div class="card"><h2>Menu items</h2><p class="mut">Current: ' +
     appConfig.items.map(esc).join(", ") +
