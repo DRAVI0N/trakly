@@ -272,6 +272,39 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
 .stat{padding:12px 14px 11px;border-radius:22px}
 .stat b{font-size:28px}
 @media(max-width:520px){.stat b{font-size:24px}.board-metrics{gap:7px}.metric{padding:9px 10px}}
+/* Leaderboard per-item graphs (no chart library) */
+.board-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;background:var(--tint);
+  border:1px solid var(--line);padding:6px;border-radius:999px;margin:12px 0 4px}
+.board-tabs button{min-height:48px;border:0;border-radius:999px;background:transparent;
+  color:var(--mut);font-weight:900;font-size:14px;transition:transform .12s ease}
+.board-tabs button:active{transform:scale(.97)}
+.board-tabs button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  color:var(--on-accent);box-shadow:0 6px 16px var(--ring)}
+.graph-section{background:var(--field);border:1px solid var(--line);border-radius:24px;
+  padding:16px 14px 8px;margin-top:14px}
+.graph-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.graph-head h3{font-size:16px;margin:0;letter-spacing:-.01em}
+.graph-target-label{font-size:12px;font-weight:900;color:var(--mut);white-space:nowrap}
+.graph-target-label::before{content:"";display:inline-block;width:3px;height:14px;
+  background:var(--ink);border-radius:2px;margin-right:7px;vertical-align:-2px}
+.graph-row{padding:11px 10px;border-top:1px solid var(--line);border-radius:16px;margin-top:4px}
+.graph-row:first-of-type{border-top:0}
+.graph-row.own{background:var(--tint);border:1px solid var(--line)}
+.graph-row-top{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.graph-name{flex:1;min-width:0;font-weight:850;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.graph-value{font-weight:900;font-variant-numeric:tabular-nums;white-space:nowrap}
+.graph-value .mut{font-weight:750}
+.graph-track{position:relative;height:18px;background:var(--tint);
+  border:1px solid var(--line);border-radius:999px}
+.graph-row.own .graph-track{background:var(--card)}
+.graph-fill{height:100%;border-radius:999px;min-width:0;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent));
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35)}
+.graph-fill.positive{min-width:10px}
+.graph-marker{position:absolute;top:-5px;bottom:-5px;width:3px;border-radius:2px;
+  background:var(--ink);transform:translateX(-50%);box-shadow:0 0 0 2px var(--field)}
+.graph-row.own .graph-marker{box-shadow:0 0 0 2px var(--tint)}
+.graph-empty{color:var(--mut);font-size:13px;padding:12px 2px}
 </style>
 </head>
 <body>
@@ -391,6 +424,9 @@ let boardAggUnsub = null;
 let publishTimer = null;
 let publishedHashes = {};
 let boardPublishWarned = false;
+let boardView = "ranking";
+try { boardView = localStorage.getItem("traklyBoardView") || "ranking"; } catch (e) {}
+if (boardView !== "graphs") boardView = "ranking";
 let activeSection = {};
 let collapsedCards = {};
 try { activeSection = JSON.parse(localStorage.getItem("traklySection") || "{}"); } catch (e) { activeSection = {}; }
@@ -908,57 +944,117 @@ function leaderboardHTML() {
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
       '<span class="mut">' + pct + "%</span></div>";
   };
-  const boardRow = (name, sub, t, rank, own) =>
-    '<div class="board-row' + (own ? " own" : "") + '"><div class="board-head">' +
-    (rank ? '<span class="rank" aria-label="Rank ' + rank + '">' + rank + "</span>" : "") +
+  const boardRow = (person) =>
+    '<div class="board-row' + (person.own ? " own" : "") + '"><div class="board-head">' +
+    (person.rank ? '<span class="rank" aria-label="Rank ' + person.rank + '">' + person.rank + "</span>" : "") +
     '<span class="avatar" aria-hidden="true">' +
-    esc(initials(name)) + '</span><span class="person-main"><b>' + esc(name) + "</b>" +
-    (sub ? '<span class="mut">' + esc(sub) + "</span>" : "") + "</span>" +
-    (own ? '<span class="pill ok">You</span>' : "") + "</div>" +
+    esc(initials(person.name)) + '</span><span class="person-main"><b>' + esc(person.name) + "</b>" +
+    (person.sub ? '<span class="mut">' + esc(person.sub) + "</span>" : "") + "</span>" +
+    (person.own ? '<span class="pill ok">You</span>' : "") + "</div>" +
     '<div class="board-metrics">' +
-    appConfig.items.map(i => metric(i, t[i], appConfig.targets[i] || 0)).join("") +
-    metric("Reviews", t.reviews, appConfig.targets.reviews || 0) + "</div></div>";
-  let rows;
+    appConfig.items.map(i => metric(i, person.t[i] || 0, appConfig.targets[i] || 0)).join("") +
+    metric("Reviews", person.t.reviews || 0, appConfig.targets.reviews || 0) + "</div></div>";
+
+  // One normalized people list feeds both Ranking and Graphs, so Admin,
+  // Manager and Staff (aggregate rows) always show the same totals.
+  let people = [];
+  let note = "";
   if (session.role === "staff") {
     if (boardAgg.month === boardMonth && boardAgg.rows && boardAgg.rows.length) {
       const sorted = [...boardAgg.rows].sort((a, b) =>
         (b.score || 0) - (a.score || 0) ||
         String(a.staffName).localeCompare(String(b.staffName)));
-      rows = sorted.map((r, idx) => {
+      people = sorted.map((r, idx) => {
         const t = { reviews: r.reviews || 0 };
         appConfig.items.forEach(i => t[i] = (r.qtys && r.qtys[i]) ||
           (i === "Tomahawk" ? r.tomahawk : i === "Striploin" ? r.striploin : 0) || 0);
-        return boardRow(r.staffName, r.role || "staff", t, idx + 1,
-          r.staffUid === session.uid);
-      }).join("");
+        return { name: r.staffName, sub: r.role || "staff", t,
+          rank: idx + 1, own: r.staffUid === session.uid };
+      });
     } else {
-      const t = totals(monthEntries.filter(e => e.staffUid === session.uid));
-      rows = '<p class="mut">Leaderboard will appear after Manager/Admin opens the site. ' +
-        'Your own approved progress is below.</p>' +
-        boardRow(session.name, "Your approved total", t, null, true);
+      note = '<p class="mut">Leaderboard will appear after Manager/Admin opens the site. ' +
+        'Your own approved progress is below.</p>';
+      people = [{ name: session.name, sub: "Your approved total",
+        t: totals(monthEntries.filter(e => e.staffUid === session.uid)),
+        rank: null, own: true }];
     }
   } else {
-    const ranked = computeBoardRows(boardMonth);
-    rows = ranked.map((r, idx) => {
+    people = computeBoardRows(boardMonth).map((r, idx) => {
       const t = { reviews: r.reviews };
       appConfig.items.forEach(i => t[i] = r.qtys[i] || 0);
-      return boardRow(r.staffName,
-        r.role + (r.active ? "" : " · inactive"), t, idx + 1,
-        r.staffUid === session.uid);
-    }).join("") || '<p class="mut">No staff accounts yet.</p>';
+      return { name: r.staffName,
+        sub: r.role + (r.active ? "" : " · inactive"), t,
+        rank: idx + 1, own: r.staffUid === session.uid };
+    });
   }
+
+  const graphHTML = () => {
+    if (!people.length)
+      return '<p class="graph-empty">No staff data yet. Graphs will appear when staff accounts and approved entries exist.</p>';
+    const series = appConfig.items.map(i => ({
+      key: i, label: i, target: Number(appConfig.targets[i]) || 0
+    })).concat([{ key: "reviews", label: "Google Reviews",
+      target: Number(appConfig.targets.reviews) || 0 }]);
+    return series.map(item => {
+      const vals = people.map(person => ({
+        name: person.name, own: person.own,
+        value: Math.max(0, Number(person.t[item.key]) || 0)
+      })).sort((a, b) => b.value - a.value ||
+        String(a.name).localeCompare(String(b.name)));
+      // Scale includes the target so the marker is always visible, even
+      // when nobody has reached it yet; a value past target passes it.
+      const scale = Math.max(item.target, ...vals.map(v => v.value), 1);
+      const targetPct = Math.min(100, item.target / scale * 100);
+      const rows = vals.map(v => {
+        const pct = Math.min(100, v.value / scale * 100);
+        return '<div class="graph-row' + (v.own ? " own" : "") +
+          '" role="img" aria-label="' + esc(v.name) + ": " + v.value +
+          " of target " + item.target + ' for ' + esc(item.label) + '">' +
+          '<div class="graph-row-top"><span class="graph-name">' + esc(v.name) + "</span>" +
+          (v.own ? '<span class="pill ok">You</span>' : "") +
+          '<span class="graph-value">' + v.value +
+          ' <span class="mut">/ ' + item.target + "</span></span></div>" +
+          '<div class="graph-track"><div class="graph-fill' +
+          (v.value > 0 ? " positive" : "") + '" style="width:' +
+          pct.toFixed(1) + '%"></div>' +
+          (item.target > 0
+            ? '<span class="graph-marker" style="left:' + targetPct.toFixed(1) +
+              '%" title="Target ' + item.target + '"></span>' : "") +
+          "</div></div>";
+      }).join("");
+      return '<section class="graph-section" aria-label="' + esc(item.label) + ' graph">' +
+        '<div class="graph-head"><h3>' + esc(item.label) + "</h3>" +
+        (item.target > 0
+          ? '<span class="graph-target-label">Target ' + item.target + "</span>" : "") +
+        "</div>" + rows + "</section>";
+    }).join("");
+  };
+
+  const ranking = people.length
+    ? people.map(boardRow).join("")
+    : '<p class="mut">No staff accounts yet.</p>';
+  const tabs = '<div class="board-tabs" role="group" aria-label="Leaderboard view">' +
+    '<button type="button" data-board-view="ranking" aria-pressed="' +
+    (boardView === "ranking") + '" class="' + (boardView === "ranking" ? "on" : "") +
+    '" data-en="Ranking" data-bm="Kedudukan">Ranking</button>' +
+    '<button type="button" data-board-view="graphs" aria-pressed="' +
+    (boardView === "graphs") + '" class="' + (boardView === "graphs" ? "on" : "") +
+    '" data-en="Graphs" data-bm="Graf">Graphs</button></div>';
   return '<div class="card" data-group="board"><h2>Monthly Leaderboard + Target</h2>' +
     '<p class="card-sub">Approved entries only. Target is per staff, per month.</p>' +
     '<label for="boardMonth">Month</label><input id="boardMonth" type="month" value="' +
-    esc(boardMonth) + '">' + rows + "</div>";
+    esc(boardMonth) + '">' + tabs + note +
+    (boardView === "graphs" ? graphHTML() : ranking) + "</div>";
 }
 function missingHTML() {
   const submitted = new Set(entries
     .filter(e => e.date === reportDate && e.status !== "rejected")
     .map(e => e.staffUid));
-  const activeUsers = users.filter(u => u.active && u.role !== "admin");
-  const doneCount = activeUsers.filter(u => submitted.has(u.uid)).length;
-  const rows = activeUsers.map(u =>
+  // Only staff are tracked for missing entries. Manager/Admin are not
+  // required to submit, so they never appear in this list or its count.
+  const activeStaff = users.filter(u => u.active && u.role === "staff");
+  const doneCount = activeStaff.filter(u => submitted.has(u.uid)).length;
+  const rows = activeStaff.map(u =>
     '<div class="person"><span class="avatar" aria-hidden="true">' + esc(initials(u.name)) +
     '</span><span class="person-main"><b>' + esc(u.name) + '</b><span class="mut">' +
     esc(u.role) + "</span></span>" +
@@ -967,7 +1063,7 @@ function missingHTML() {
       : '<span class="pill bad">Not submitted</span>') +
     "</div>").join("") || '<p class="mut">No staff accounts yet.</p>';
   return '<div class="card" data-group="reports"><h2>Missing Entry List</h2>' +
-    '<p class="card-sub">' + doneCount + " of " + activeUsers.length +
+    '<p class="card-sub">' + doneCount + " of " + activeStaff.length +
     ' submitted for this date.</p>' +
     '<label for="reportDate">Date</label><input id="reportDate" type="date" value="' +
     esc(reportDate) + '">' + rows + "</div>";
@@ -979,10 +1075,15 @@ function reportText(date) {
     "August","September","October","November","December"];
   let out = d.getDate() + " " + months[d.getMonth()] +
     " Rekod Jualan\nChakz Ayer 8\n";
+  const staffUids = new Set(users
+    .filter(u => u.role === "staff").map(u => u.uid));
   appConfig.items.forEach(item => {
     const withQty = day.filter(e => e.qtys && typeof e.qtys[item] === "number");
     const total = withQty.reduce((a, e) => a + e.qtys[item], 0);
-    const notEntered = day.length - withQty.length;
+    // "Staff not entered" counts staff only: a Manager entry without a
+    // quantity for this item is never counted here.
+    const notEntered = day.filter(e => staffUids.has(e.staffUid) &&
+      !(e.qtys && typeof e.qtys[item] === "number")).length;
     out += "\n" + item + ": " + (withQty.length ? total : "Not entered") + "\n";
     withQty.filter(e => e.qtys[item] > 0).forEach((e, i) => {
       out += (i + 1) + ") " + e.staffName + " - Table " + (e.table || "-") +
@@ -1263,6 +1364,15 @@ $("dashboard").addEventListener("click", ev => {
     setCardCollapsed(card, nowCollapsed);
     collapsedCards[card.dataset.cardKey] = nowCollapsed;
     saveUiPref("traklyCollapsed", collapsedCards);
+    return;
+  }
+  const boardTab = ev.target.closest("[data-board-view]");
+  if (boardTab && session) {
+    boardView = boardTab.dataset.boardView === "graphs" ? "graphs" : "ranking";
+    try { localStorage.setItem("traklyBoardView", boardView); } catch (e) {}
+    const y = window.scrollY;
+    renderDashboard();
+    window.scrollTo(0, y);
     return;
   }
   const nav = ev.target.closest("[data-nav]");
