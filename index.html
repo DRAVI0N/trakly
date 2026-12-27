@@ -642,6 +642,16 @@ html.booting .wrap{visibility:hidden}
     </div>
   </div>
 </div>
+<div class="sheet-backdrop" id="exitSheet" hidden>
+  <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="exitTitle">
+    <h2 id="exitTitle">Keluar daripada Chakz Penjejak Jualan?</h2>
+    <p class="mut">Anda pasti mahu keluar daripada aplikasi?</p>
+    <div class="sheet-actions">
+      <button class="ghost" type="button" id="exitStayBtn">Kekal</button>
+      <button class="btn" type="button" id="exitGoBtn">Keluar</button>
+    </div>
+  </div>
+</div>
 <section id="printReport" aria-hidden="true"></section>
 <script>
 /* ---------- Language: English default, Bahasa Melayu switchable ----------
@@ -659,6 +669,9 @@ html.booting .wrap{visibility:hidden}
     "Penjejak Jualan": "Sales Tracker",
     "Rekod jualan harian": "Daily sales record",
     "Log Masuk": "Log In", "Log Keluar": "Log Out",
+    "Keluar daripada Chakz Penjejak Jualan?": "Exit Chakz Sales Tracker?",
+    "Anda pasti mahu keluar daripada aplikasi?": "Are you sure you want to exit the app?",
+    "Kekal": "Stay", "Keluar": "Exit",
     "Tema: Sistem": "Theme: System", "Tema: Cerah": "Theme: Light",
     "Tema: Gelap": "Theme: Dark", "Tema: AMOLED": "Theme: AMOLED",
     "Tukar tema": "Change theme",
@@ -1326,7 +1339,7 @@ function applySection() {
   let selected = activeSection[session.role];
   if (urlSection && keys.includes(urlSection)) {
     selected = urlSection; urlSection = null;
-    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+    try { history.replaceState(history.state, "", location.pathname); } catch (e) {}
   }
   if (!keys.includes(selected)) selected = keys[0];
   activeSection[session.role] = selected;
@@ -1339,6 +1352,139 @@ function applySection() {
     card.classList.toggle("group-hidden", card.dataset.group !== selected);
   });
 }
+
+/* ---------- Back behaviour + exit popup ----------
+   History stack mirrors in-app actions: Back closes the topmost
+   modal/viewer first, then returns to the previous section/action.
+   At the root (home or login) Back shows an exit confirmation popup
+   instead of leaving instantly. A sentinel entry below the root
+   makes that first root Back interceptable; Stay re-arms the guard,
+   Exit traverses past the sentinel (and tries window.close). */
+let backStack = [{ kind: "root" }];
+let backCur = 0;
+let backReady = false;
+function backUrl() { return location.pathname + location.search; }
+function backPush(action) {
+  if (!backReady) return;
+  const top = backStack[backCur];
+  if (top && top.kind === action.kind && action.kind === "modal" &&
+      top.id === action.id) return; // already open, no duplicate entry
+  backStack.length = backCur + 1;
+  backStack.push(action);
+  backCur++;
+  try { history.pushState({ traklyBack: backCur }, "", backUrl()); } catch (e) {}
+}
+function resetBackRoot() {
+  backStack = [{ kind: "root" }];
+  backCur = 0;
+  if (backReady) {
+    try { history.replaceState({ traklyBack: 0 }, "", backUrl()); } catch (e) {}
+  }
+}
+function setSectionBack(role, key) {
+  if (!session || session.role !== role) return;
+  activeSection[role] = key;
+  saveUiPref("traklySection", activeSection);
+  applySection();
+}
+function cancelEditBack() {
+  if (!editingEntryId) return;
+  editingEntryId = null; pendingPhoto = null; entryDraft = null;
+  skipDraftCapture = true;
+  renderDashboard();
+  setMsg("Suntingan dibatalkan.");
+}
+function backUndo(a) {
+  if (!a) return;
+  if (a.kind === "section") setSectionBack(a.role, a.from);
+  else if (a.kind === "board") {
+    boardView = a.from;
+    try { localStorage.setItem("traklyBoardView", boardView); } catch (e) {}
+    renderDashboard();
+  }
+  else if (a.kind === "modal" && a.id === "export") closeExportSheet();
+  else if (a.kind === "modal" && a.id === "photo") closePhotoViewer();
+  else if (a.kind === "edit") cancelEditBack();
+  else if (a.kind === "setupCard") $("firstAdminCard").classList.add("hidden");
+  else if (a.kind === "verifyCard") $("verifyCard").classList.add("hidden");
+}
+function backRedo(a) {
+  if (!a) return;
+  if (a.kind === "section") setSectionBack(a.role, a.to);
+  else if (a.kind === "board") {
+    boardView = a.to;
+    try { localStorage.setItem("traklyBoardView", boardView); } catch (e) {}
+    renderDashboard();
+  }
+  else if (a.kind === "modal" && a.id === "export") openExportSheet(a.format, true);
+  else if (a.kind === "modal" && a.id === "photo") openPhotoViewer(a.src, a.caption, true);
+  else if (a.kind === "setupCard") $("firstAdminCard").classList.remove("hidden");
+  else if (a.kind === "verifyCard") $("verifyCard").classList.remove("hidden");
+  // edit redo is intentionally a no-op: re-entering edit mode on
+  // Forward could resurrect a stale draft; Back still cancels safely.
+}
+function showExitPopup() {
+  $("exitSheet").hidden = false;
+  $("exitStayBtn").focus();
+}
+function hideExitPopup() { $("exitSheet").hidden = true; }
+function requestCloseModal(id, directClose) {
+  const top = backStack[backCur];
+  if (backReady && top && top.kind === "modal" && top.id === id && backCur > 0)
+    history.back(); // popstate closes it and consumes the entry
+  else directClose();
+}
+function initBackGuard() {
+  if (backReady) return;
+  backReady = true;
+  try {
+    const st = history.state;
+    if (st && typeof st.traklyBack === "number") {
+      // Refresh / return within the app: sentinel already below us.
+      history.replaceState({ traklyBack: 0 }, "", backUrl());
+    } else {
+      history.replaceState({ traklyBack: -1 }, "", backUrl());
+      history.pushState({ traklyBack: 0 }, "", backUrl());
+    }
+  } catch (e) {}
+  window.addEventListener("popstate", ev => {
+    const idx = ev.state && typeof ev.state.traklyBack === "number"
+      ? ev.state.traklyBack : null;
+    if (idx === null) return;
+    if (idx < 0) {
+      // Back at root: close anything open, show exit popup, re-arm.
+      closeExportSheet(); closePhotoViewer();
+      backStack = [{ kind: "root" }]; backCur = 0;
+      try { history.pushState({ traklyBack: 0 }, "", backUrl()); } catch (e) {}
+      showExitPopup();
+      return;
+    }
+    hideExitPopup();
+    if (idx < backCur) {
+      for (let i = backCur; i > idx; i--) backUndo(backStack[i]);
+      backCur = idx;
+    } else if (idx > backCur) {
+      for (let i = backCur + 1; i <= idx; i++) backRedo(backStack[i]);
+      backCur = Math.min(idx, backStack.length - 1);
+    }
+  });
+  $("exitStayBtn").addEventListener("click", hideExitPopup);
+  $("exitSheet").addEventListener("click", ev => {
+    if (ev.target === $("exitSheet")) hideExitPopup();
+  });
+  document.addEventListener("keydown", ev => {
+    if (ev.key === "Escape" && !$("exitSheet").hidden) hideExitPopup();
+  });
+  $("exitGoBtn").addEventListener("click", () => {
+    hideExitPopup();
+    // Leave past the sentinel to whatever was before the app.
+    // In an installed PWA opened directly there may be no previous
+    // entry, so also try closing the window/app.
+    try { history.go(-2); } catch (e) {}
+    setTimeout(() => { try { window.close(); } catch (e) {} }, 350);
+  });
+}
+initBackGuard();
 
 function todayISO() {
   const d = new Date();
@@ -1597,6 +1743,7 @@ async function onAuthChanged(user) {
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
     $("verifyCard").classList.add("hidden");
+    resetBackRoot();
     window.traklyBootDone();
     return;
   }
@@ -1611,6 +1758,8 @@ async function onAuthChanged(user) {
           $("appView").classList.add("hidden");
           $("loginView").classList.remove("hidden");
           $("verifyCard").classList.remove("hidden");
+          resetBackRoot();
+          backPush({ kind: "verifyCard" });
           window.traklyBootDone();
           return loginError("Sahkan e-mel pemilik dahulu, kemudian ketik \"Saya sudah sahkan — semak semula\".");
         }
@@ -1633,6 +1782,7 @@ async function onAuthChanged(user) {
     $("whoami").textContent = session.name;
     $("roleLabel").textContent = roleLabelText(session.role);
     setMsg("");
+    resetBackRoot();
     startListeners();
     renderDashboard();
     flushOutbox();
@@ -1725,8 +1875,17 @@ $("loginBtn").addEventListener("click", async () => {
       toEmail($("loginId").value), $("loginPass").value);
   } catch (e) { loginError(friendlyError(e)); }
 });
-$("showSetupBtn").addEventListener("click", () =>
-  $("firstAdminCard").classList.toggle("hidden"));
+$("showSetupBtn").addEventListener("click", () => {
+  const card = $("firstAdminCard");
+  if (card.classList.contains("hidden")) {
+    card.classList.remove("hidden");
+    backPush({ kind: "setupCard" });
+  } else {
+    const top = backStack[backCur];
+    if (top && top.kind === "setupCard" && backCur > 0) history.back();
+    else card.classList.add("hidden");
+  }
+});
 $("createAdminBtn").addEventListener("click", async () => {
   if (!fb) return;
   loginError("");
@@ -1774,21 +1933,24 @@ $("checkVerifiedBtn").addEventListener("click", async () => {
   } catch (e) { loginError(friendlyError(e)); }
 });
 
-$("exportCancelBtn").addEventListener("click", closeExportSheet);
+$("exportCancelBtn").addEventListener("click", () =>
+  requestCloseModal("export", closeExportSheet));
 $("exportSheet").addEventListener("click", ev => {
-  if (ev.target === $("exportSheet")) closeExportSheet();
+  if (ev.target === $("exportSheet"))
+    requestCloseModal("export", closeExportSheet);
 });
 $("exportRangeOptions").addEventListener("change", ev => {
   exportPreset = ev.target.value;
   $("exportCustomDates").hidden = exportPreset !== "custom";
 });
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape" && !$("exportSheet").hidden) closeExportSheet();
+  if (ev.key === "Escape" && !$("exportSheet").hidden)
+    requestCloseModal("export", closeExportSheet);
 });
 $("exportConfirmBtn").addEventListener("click", () => {
   const range = selectedExportRange();
   if (!range) return setMsg("Pilih tarikh Dari dan Hingga yang sah.", true);
-  closeExportSheet();
+  requestCloseModal("export", closeExportSheet);
   if (exportFormat === "pdf") exportPDF(range);
   else if (exportFormat === "excel") exportExcel(range);
   else exportCSV(range);
@@ -2750,7 +2912,7 @@ function entriesInRange(range) {
     .sort((a, b) => String(a.date).localeCompare(String(b.date)) ||
       String(a.staffName).localeCompare(String(b.staffName)));
 }
-function openExportSheet(format) {
+function openExportSheet(format, fromBack) {
   exportFormat = format;
   $("exportSheetTitle").textContent = "Pilih julat tarikh";
   $("exportSheetSub").textContent = format === "pdf"
@@ -2769,6 +2931,7 @@ function openExportSheet(format) {
   if (!$("exportTo").value) $("exportTo").value = today;
   $("exportCustomDates").hidden = exportPreset !== "custom";
   $("exportSheet").hidden = false;
+  if (!fromBack) backPush({ kind: "modal", id: "export", format });
   const checked = document.querySelector(
     'input[name="exportRange"]:checked');
   if (checked) checked.focus();
@@ -3698,6 +3861,10 @@ $("notifyBtn").addEventListener("click", async () => {
 $("appToast").addEventListener("click", () => {
   $("appToast").hidden = true;
   if (toastSection && session) {
+    const fromSection = activeSection[session.role];
+    if (fromSection !== toastSection)
+      backPush({ kind: "section", role: session.role,
+        from: fromSection, to: toastSection });
     activeSection[session.role] = toastSection;
     saveUiPref("traklySection", activeSection);
     applySection();
@@ -3705,29 +3872,33 @@ $("appToast").addEventListener("click", () => {
     if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 });
-function openPhotoViewer(src, caption) {
+function openPhotoViewer(src, caption, fromBack) {
   if (!src) return;
   const img = $("photoViewerImg");
   img.src = src; img.classList.remove("zoomed");
   $("photoCaption").textContent = caption || "Bukti foto ulasan Google";
   $("photoViewer").hidden = false;
+  if (!fromBack) backPush({ kind: "modal", id: "photo", src,
+    caption: $("photoCaption").textContent });
   $("photoCloseBtn").focus();
 }
 function closePhotoViewer() {
   $("photoViewer").hidden = true;
   $("photoViewerImg").removeAttribute("src");
 }
-$("photoCloseBtn").addEventListener("click", closePhotoViewer);
+$("photoCloseBtn").addEventListener("click", () =>
+  requestCloseModal("photo", closePhotoViewer));
 $("photoZoomBtn").addEventListener("click", () =>
   $("photoViewerImg").classList.toggle("zoomed"));
 $("photoViewerImg").addEventListener("click", () =>
   $("photoViewerImg").classList.toggle("zoomed"));
 $("photoViewer").addEventListener("click", ev => {
   if (ev.target === $("photoViewer") || ev.target === $("photoScroll"))
-    closePhotoViewer();
+    requestCloseModal("photo", closePhotoViewer);
 });
 document.addEventListener("keydown", ev => {
-  if (ev.key === "Escape" && !$("photoViewer").hidden) closePhotoViewer();
+  if (ev.key === "Escape" && !$("photoViewer").hidden)
+    requestCloseModal("photo", closePhotoViewer);
 });
 $("dashboard").addEventListener("click", ev => {
   const photoBtn = ev.target.closest("[data-photo-id],[data-photo-preview]");
@@ -3756,7 +3927,10 @@ $("dashboard").addEventListener("click", ev => {
   }
   const boardTab = ev.target.closest("[data-board-view]");
   if (boardTab && session) {
-    boardView = boardTab.dataset.boardView === "graphs" ? "graphs" : "ranking";
+    const nextView = boardTab.dataset.boardView === "graphs" ? "graphs" : "ranking";
+    if (nextView !== boardView)
+      backPush({ kind: "board", from: boardView, to: nextView });
+    boardView = nextView;
     try { localStorage.setItem("traklyBoardView", boardView); } catch (e) {}
     const y = window.scrollY;
     renderDashboard();
@@ -3765,6 +3939,10 @@ $("dashboard").addEventListener("click", ev => {
   }
   const nav = ev.target.closest("[data-nav]");
   if (nav && session) {
+    const fromSection = activeSection[session.role];
+    if (fromSection !== nav.dataset.nav)
+      backPush({ kind: "section", role: session.role,
+        from: fromSection, to: nav.dataset.nav });
     activeSection[session.role] = nav.dataset.nav;
     saveUiPref("traklySection", activeSection);
     applySection();
@@ -3918,6 +4096,7 @@ $("dashboard").addEventListener("click", async ev => {
       if (session.role === "staff" && isEntryLocked(entry))
         return setMsg("Dikunci: rekod lebih 3 hari tidak boleh disunting. Hubungi Pentadbir.", true);
       editingEntryId = entry.id;
+      backPush({ kind: "edit", entryId: entry.id });
       entryDraft = null;
       pendingPhoto = (entry.photo && /^data:image\//.test(entry.photo))
         ? entry.photo : null;
@@ -3932,6 +4111,8 @@ $("dashboard").addEventListener("click", async ev => {
     }
 
     if (action === "cancel-edit") {
+      const top = backStack[backCur];
+      if (top && top.kind === "edit" && backCur > 0) { history.back(); return; }
       editingEntryId = null;
       pendingPhoto = null;
       entryDraft = null;
