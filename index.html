@@ -839,7 +839,7 @@ function previousMonths(month, count) {
   return out;
 }
 function winnersFromRows(rows) {
-  const scored = (rows || []).filter(r => (r.score || 0) > 0);
+  const scored = staffBoardRows(rows).filter(r => (r.score || 0) > 0);
   if (!scored.length) return [];
   const best = Math.max(...scored.map(r => r.score || 0));
   return scored.filter(r => (r.score || 0) === best);
@@ -1111,24 +1111,26 @@ $("logoutBtn").addEventListener("click", async () => {
 function boardScore(t) {
   return appConfig.items.reduce((a, i) => a + (t[i] || 0), 0) + (t.reviews || 0);
 }
-// Leaderboard lists label the manager beside their name, e.g.
-// "Azlina (Manager)"; staff names stay unchanged. Role comes from the
-// aggregate row / users list, with session as a fallback for old rows.
-function boardDisplayName(name, role, uid) {
-  let r = role;
-  if (!r && uid) {
-    const u = users.find(x => x.uid === uid);
-    if (u) r = u.role;
-    else if (session && session.uid === uid) r = session.role;
-  }
-  const clean = String(name || "Staff");
-  return r === "manager" && !/\(Manager\)\s*$/i.test(clean)
-    ? clean + " (Manager)" : clean;
+// Manager does not take orders, so Manager/Admin never appear in staff
+// lists (leaderboard, graphs, winner, compare, targets, exports).
+// They stay in Accounts and All entries only.
+function isStaffRow(r) {
+  if (!r) return false;
+  if (r.role) return r.role === "staff";
+  const uid = r.staffUid || r.uid;
+  const u = uid && users.find(x => x.uid === uid);
+  if (u) return u.role === "staff";
+  if (session && uid === session.uid) return session.role === "staff";
+  return !/\(Manager\)\s*$/i.test(String(r.staffName || r.name || ""));
+}
+function staffBoardRows(rows) { return (rows || []).filter(isStaffRow); }
+function boardDisplayName(name) {
+  return String(name || "Staff").replace(/\s*\(Manager\)\s*$/i, "");
 }
 function computeBoardRows(month) {
   const monthEntries = entries.filter(e =>
     String(e.date).startsWith(month) && e.status === "approved");
-  return users.filter(u => u.role === "staff" || u.role === "manager")
+  return users.filter(u => u.role === "staff")
     .map(u => {
       const t = totals(monthEntries.filter(e => e.staffUid === u.uid));
       const qtys = {};
@@ -1272,7 +1274,7 @@ function entryFilterHTML(scope, shown, total) {
   const staffOpts = scope === "all"
     ? '<div><label>Staff</label><select data-filter="staff">' +
       '<option value="all">All staff</option>' +
-      users.filter(u => u.role !== "admin").map(u =>
+      users.filter(u => u.role === "staff").map(u =>
         '<option value="' + esc(u.uid) + '"' +
         (entryFilter.staff === u.uid ? " selected" : "") + ">" +
         esc(boardDisplayName(u.name, u.role, u.uid)) + "</option>").join("") +
@@ -1308,8 +1310,9 @@ function compareHTML() {
   const cur = boardMonth, prev = previousMonths(cur, 1)[0];
   let rows = [], curTotal = 0, prevTotal = 0, note = "";
   if (session.role === "staff") {
-    const curRows = (boardAgg.month === cur && boardAgg.rows) || [];
-    const prevRows = winnerAggs[prev] || [];
+    const curRows = staffBoardRows(
+      (boardAgg.month === cur && boardAgg.rows) || []);
+    const prevRows = staffBoardRows(winnerAggs[prev] || []);
     if (!curRows.length && !prevRows.length) {
       note = '<p class="mut">Comparison will appear after Manager/Admin opens the site.</p>';
     }
@@ -1322,7 +1325,7 @@ function compareHTML() {
         cur: c.score || 0, prev: pv.score || 0 };
     });
   } else {
-    rows = users.filter(u => u.role === "staff" || u.role === "manager")
+    rows = users.filter(u => u.role === "staff")
       .map(u => ({ name: boardDisplayName(u.name, u.role, u.uid),
         cur: monthTotalsFor(cur, u.uid).score,
         prev: monthTotalsFor(prev, u.uid).score }));
@@ -1367,7 +1370,10 @@ function weekdayTotals(list, month) {
 }
 function weekdayHTML() {
   const mine = session.role === "staff";
-  const list = mine ? entries.filter(e => e.staffUid === session.uid) : entries;
+  const staffUids = new Set(users.filter(u => u.role === "staff")
+    .map(u => u.uid));
+  const list = mine ? entries.filter(e => e.staffUid === session.uid)
+    : entries.filter(e => staffUids.has(e.staffUid));
   const days = weekdayTotals(list, boardMonth);
   const present = days.filter(d => d.entries > 0);
   const scale = Math.max(1, ...days.map(d => d.score));
@@ -1574,7 +1580,7 @@ function backupHTML() {
     (pendingBackup ? "" : " disabled") + ">Import backup</button></div></div>";
 }
 function perStaffTargetsHTML() {
-  const people = users.filter(u => u.role === "staff" || u.role === "manager");
+  const people = users.filter(u => u.role === "staff");
   if (!people.length) return "";
   if (!people.some(u => u.uid === selectedTargetUid))
     selectedTargetUid = people[0].uid;
@@ -1752,11 +1758,12 @@ function monthLabel(month) {
 function winnerBannerHTML() {
   const months = previousMonths(boardMonth, 3);
   const rowsFor = month => {
-    if (session.role === "staff") return winnerAggs[month] || null;
+    if (session.role === "staff")
+      return staffBoardRows(winnerAggs[month] || []);
     if (!users.length) return null;
     const monthEntries = entries.filter(e =>
       String(e.date).startsWith(month) && e.status === "approved");
-    return users.filter(u => u.role === "staff" || u.role === "manager")
+    return users.filter(u => u.role === "staff")
       .map(u => {
         const t = totals(monthEntries.filter(e => e.staffUid === u.uid));
         return { staffUid: u.uid, staffName: u.name, role: u.role,
@@ -1813,7 +1820,7 @@ function leaderboardHTML() {
   let note = "";
   if (session.role === "staff") {
     if (boardAgg.month === boardMonth && boardAgg.rows && boardAgg.rows.length) {
-      const sorted = [...boardAgg.rows].sort((a, b) =>
+      const sorted = staffBoardRows(boardAgg.rows).sort((a, b) =>
         (b.score || 0) - (a.score || 0) ||
         String(a.staffName).localeCompare(String(b.staffName)));
       people = sorted.map((r, idx) => {
@@ -1825,7 +1832,7 @@ function leaderboardHTML() {
           avatarName: r.staffName, score: r.score || 0,
           streak: r.streak || (r.staffUid === session.uid
             ? streakFor(entries, session.uid, todayISO()) : 0),
-          sub: r.role === "manager" ? "" : (r.role || "staff"), t,
+          sub: r.role || "staff", t,
           rank: idx + 1, own: r.staffUid === session.uid };
       });
     } else {
@@ -1845,8 +1852,7 @@ function leaderboardHTML() {
       return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
         uid: r.staffUid, targets: r.targets || targetsFor(r.staffUid),
         avatarName: r.staffName, score: r.score, streak: r.streak || 0,
-        sub: (r.role === "manager" ? "" : r.role) +
-          (r.active ? "" : (r.role === "manager" ? "inactive" : " · inactive")), t,
+        sub: r.role + (r.active ? "" : " · inactive"), t,
         rank: idx + 1, own: r.staffUid === session.uid };
     });
   }
@@ -1947,6 +1953,7 @@ function reportText(date) {
     " Rekod Jualan\nChakz Ayer 8\n";
   const staffUids = new Set(users
     .filter(u => u.role === "staff").map(u => u.uid));
+  const isStaffEntry = e => !users.length || staffUids.has(e.staffUid);
   appConfig.items.forEach(item => {
     const withQty = day.filter(e => e.qtys && typeof e.qtys[item] === "number");
     const total = withQty.reduce((a, e) => a + e.qtys[item], 0);
@@ -1955,7 +1962,10 @@ function reportText(date) {
     const notEntered = day.filter(e => staffUids.has(e.staffUid) &&
       !(e.qtys && typeof e.qtys[item] === "number")).length;
     out += "\n" + item + ": " + (withQty.length ? total : "Not entered") + "\n";
-    withQty.filter(e => e.qtys[item] > 0).forEach((e, i) => {
+    // Staff lines only: Manager does not take orders and is never listed.
+    // The item total above still counts every entry that day.
+    withQty.filter(e => isStaffEntry(e) && e.qtys[item] > 0)
+      .forEach((e, i) => {
       out += (i + 1) + ") " + e.staffName + " - Table " + (e.table || "-") +
         " x" + e.qtys[item] + "\n";
     });
@@ -1965,7 +1975,7 @@ function reportText(date) {
   // Google Review lines show the STAFF name (like Striploin), not the
   // customer/reviewer name. Reviewer name stays in the entry detail.
   const reviewByStaff = new Map();
-  day.forEach(e => {
+  day.filter(isStaffEntry).forEach(e => {
     const count = typeof e.reviewCount === "number" ? e.reviewCount
       : (e.reviewer ? e.reviewer.split(",").map(n => n.trim())
           .filter(Boolean).length : 0);
@@ -2079,12 +2089,14 @@ function printReportHTML(range) {
   const pending = list.filter(e => e.status === "pending");
   const rejected = list.filter(e => e.status === "rejected");
   const t = totals(approved);
-  // People: staff+manager accounts; fall back to entry owners if needed.
-  let people = users.filter(u => u.role === "staff" || u.role === "manager")
+  // People: staff accounts only (Manager does not take orders);
+  // fall back to entry owners only if no staff accounts are loaded.
+  let people = users.filter(u => u.role === "staff")
     .map(u => ({ uid: u.uid, name: u.name, role: u.role }));
   if (!people.length) {
     const seen = new Map();
-    list.forEach(e => { if (!seen.has(e.staffUid))
+    list.forEach(e => { if (!seen.has(e.staffUid) &&
+        !users.some(u => u.uid === e.staffUid && u.role !== "staff"))
       seen.set(e.staffUid, { uid: e.staffUid, name: e.staffName }); });
     people = [...seen.values()];
   }
@@ -2405,11 +2417,12 @@ function xlsxSheetXML(rows, widths, opts) {
 }
 function xlsxPeople(list) {
   const approved = list.filter(e => e.status === 'approved');
-  let people = users.filter(u => u.role === 'staff' || u.role === 'manager')
+  let people = users.filter(u => u.role === 'staff')
     .map(u => ({ uid: u.uid, name: u.name, role: u.role }));
   if (!people.length) {
     const seen = new Map();
-    list.forEach(e => { if (!seen.has(e.staffUid))
+    list.forEach(e => { if (!seen.has(e.staffUid) &&
+        !users.some(u => u.uid === e.staffUid && u.role !== 'staff'))
       seen.set(e.staffUid, { uid: e.staffUid, name: e.staffName }); });
     people = [...seen.values()];
   }
@@ -2463,8 +2476,8 @@ function buildExcelWorkbook(range) {
   if (!people.length)
     sRows.push({ cells: [C('No staff data in this range.', XS.text, nCols)] });
   sRows.push({ h: 22, cells: [C('', XS.totalText), C('TOTAL (approved)', XS.totalText)]
-    .concat(items.map(i => C(t[i] || 0, XS.totalNum)))
-    .concat([C(t.reviews || 0, XS.totalNum),
+    .concat(items.map(i => C(people.reduce((a, p) => a + (p.t[i] || 0), 0), XS.totalNum)))
+    .concat([C(people.reduce((a, p) => a + (p.t.reviews || 0), 0), XS.totalNum),
       C(people.reduce((a, p) => a + p.score, 0), XS.totalNum)]) });
   sRows.push({ cells: [] });
   sRows.push({ h: 24, cells: [C('Graphs (per item)', XS.section, nCols)] });
@@ -3493,7 +3506,8 @@ $("dashboard").addEventListener("click", async ev => {
     if (action === "save-staff-targets" || action === "clear-staff-targets") {
       if (session.role !== "admin")
         return setMsg("Only Admin can set staff targets.", true);
-      const person = users.find(u => u.uid === selectedTargetUid);
+      const person = users.find(u => u.uid === selectedTargetUid &&
+        u.role === "staff");
       if (!person) return setMsg("Choose a staff member first.", true);
       const targetsByUid = { ...(appConfig.targetsByUid || {}) };
       if (action === "clear-staff-targets") {
@@ -3539,7 +3553,7 @@ $("dashboard").addEventListener("click", async ev => {
         const snap = await F.getDocs(F.collection(fb.db, "leaderboard"));
         leaderboard = snap.docs.map(d => {
           const data = d.data();
-          return { month: d.id, rows: data.rows || [],
+          return { month: d.id, rows: staffBoardRows(data.rows || []),
             updatedAt: stamp(data.updatedAt) };
         });
       } catch (e) { leaderboard = []; }
@@ -3662,7 +3676,7 @@ $("dashboard").addEventListener("click", async ev => {
           try {
             await F.setDoc(F.doc(fb.db, "leaderboard", docData.month), {
               month: docData.month,
-              rows: Array.isArray(docData.rows) ? docData.rows.slice(0, 100) : [],
+              rows: staffBoardRows(docData.rows).slice(0, 100),
               updatedAt: F.serverTimestamp()
             });
             boardMonths++;
