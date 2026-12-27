@@ -1,0 +1,677 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#EEF4DA">
+<title>Chakz Sales Tracker</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>
+:root{--red:#86B800;--red-dark:#4D6B00;--green:#5E8F00;--cream:#F0F5DE;--ink:#172006;--mut:#5C6B45;--card:#E4EEC8;--line:#D2E0AC;--amber-bg:#FFF3C4;--amber:#7A5A00;--ok-bg:#D9EFA8;--ok:#3F6212;--bad-bg:#FEE2E2;--bad:#991B1B;--field:#F8FBEE;--ghost:#FBFDF4;--on-accent:#142000}
+@media (prefers-color-scheme:dark){:root{--red:#ABFF19;--green:#ABFF19;--cream:#10150A;--ink:#F2F7E2;--mut:#B7C49A;--card:#1D2612;--line:#33431E;--amber-bg:#3A3205;--amber:#FDE68A;--ok-bg:#263A08;--ok:#D9F99D;--bad-bg:#450A0A;--bad:#FCA5A5;--field:#151D0D;--ghost:#232F16;--on-accent:#142000}}
+*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
+body{margin:0;background:var(--cream);color:var(--ink)}
+.wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}
+header{display:flex;align-items:center;gap:12px;padding:6px 2px 12px}
+.logo{width:56px;height:56px;flex:0 0 56px;border-radius:50%;background:#DDE9B8;color:#3F6212;border:2px solid var(--line);display:grid;place-items:center;font-weight:900;font-size:13px;letter-spacing:.5px}
+h1{font-size:22px;margin:0;line-height:1.15}.sub{color:var(--mut);font-size:13px;margin-top:3px}
+.spacer{flex:1}
+button{cursor:pointer;font:inherit}
+.btn{min-height:52px;border:0;border-radius:999px;background:var(--red);color:var(--on-accent);box-shadow:0 6px 18px rgba(90,110,40,.18);font-weight:900;font-size:15px;padding:12px 16px;width:100%}
+.btn.green{background:var(--red);color:var(--on-accent)}
+.ghost{min-height:48px;border:1.5px solid var(--line);border-radius:999px;background:var(--ghost);color:var(--ink);font-weight:850;padding:10px 14px}
+.ghost.small{min-height:48px;padding:8px 12px;font-size:13px}
+.demo{background:var(--amber-bg);color:var(--amber);border-radius:24px;padding:12px 14px;font-size:13px;font-weight:750;line-height:1.5;margin-bottom:12px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:18px;margin-top:12px;box-shadow:0 8px 24px rgba(90,110,40,.10)}
+.card h2{font-size:16px;margin:0 0 6px}.mut{color:var(--mut);font-size:13px;line-height:1.5}
+label{display:block;font-size:11px;font-weight:900;color:var(--mut);text-transform:uppercase;letter-spacing:.5px;margin:13px 0 6px}
+input,select,textarea{width:100%;min-height:52px;border:1.5px solid var(--line);border-radius:20px;padding:12px 16px;background:var(--field);color:var(--ink);font-size:15px}
+textarea{min-height:48px}
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;background:var(--card);border:1px solid var(--line);padding:6px;border-radius:999px}
+.tabs button{min-height:52px;border:0;border-radius:999px;background:transparent;color:var(--mut);font-weight:900;font-size:14px}
+.tabs button.on{background:var(--red);color:var(--on-accent)}
+.hidden{display:none!important}
+.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
+.row:first-of-type{border-top:0}
+.pill{border-radius:999px;padding:5px 9px;font-size:11px;font-weight:900;white-space:nowrap;background:var(--amber-bg);color:var(--amber)}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+.stat{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:14px;box-shadow:0 8px 24px rgba(90,110,40,.10)}
+.stat small{color:var(--mut);font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.4px}
+.stat b{display:block;font-size:28px;margin-top:3px}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+@media(max-width:520px){.two{grid-template-columns:1fr}}
+.msg{min-height:22px;font-size:13px;font-weight:800;margin-top:10px;color:var(--green)}
+.msg.err{color:var(--red)}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--field);border:1.5px solid var(--line);border-radius:20px;padding:13px;font:14px/1.55 system-ui,sans-serif}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th,td{padding:9px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;border-top:0}
+.bar{height:9px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:4px;min-width:64px}
+.bar i{display:block;height:100%;background:var(--red);border-radius:999px}
+.thumb{max-width:150px;max-height:150px;border-radius:12px;border:1px solid var(--line);margin-top:8px;display:block}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
+.actions .ghost{flex:1}
+.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.topbar .ghost{margin-left:auto}
+:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="logo">CHAKZ</div>
+    <div>
+      <h1 data-en="Sales Tracker" data-bm="Penjejak Jualan">Sales Tracker</h1>
+      <div class="sub">Chakz Ayer 8 &middot; <span data-en="Daily sales record" data-bm="Rekod jualan harian">Daily sales record</span></div>
+    </div>
+    <div class="spacer"></div>
+    <button class="ghost small" id="langBtn" type="button">BM</button>
+  </header>
+
+  <div class="demo" id="demoBanner">
+    DEMO MODE — Data is saved only in this browser (localStorage). This is not real secure login yet.
+    Do not use real passwords here. Real use needs a private backend (auth + database + photo storage).
+  </div>
+
+  <!-- LOGIN -->
+  <section id="loginView">
+    <nav class="tabs" aria-label="Login role">
+      <button type="button" data-login-tab="staff" class="on">Staff</button>
+      <button type="button" data-login-tab="manager">Manager</button>
+      <button type="button" data-login-tab="admin">Admin</button>
+    </nav>
+
+    <div class="card" id="login-staff">
+      <h2 data-en="Staff login" data-bm="Log masuk Staff">Staff login</h2>
+      <p class="mut" data-en="Pick your own name, then add your daily details." data-bm="Pilih nama anda, kemudian tambah rekod harian anda.">Pick your own name, then add your daily details.</p>
+      <label for="staffName" data-en="Your name" data-bm="Nama anda">Your name</label>
+      <select id="staffName"></select>
+      <label for="staffPass">Password (demo)</label>
+      <input id="staffPass" type="password" autocomplete="off" placeholder="Demo password">
+      <p class="mut">Demo password: <b>staff123</b> — demo only, must be removed before real use.</p>
+      <button class="btn" id="staffLoginBtn" type="button" data-en="Login as Staff" data-bm="Log masuk sebagai Staff">Login as Staff</button>
+    </div>
+
+    <div class="card hidden" id="login-manager">
+      <h2 data-en="Manager login" data-bm="Log masuk Manager">Manager login</h2>
+      <p class="mut" data-en="See all staff, approve entries, daily WhatsApp report." data-bm="Lihat semua staff, luluskan rekod, laporan WhatsApp harian.">See all staff, approve entries, daily WhatsApp report.</p>
+      <label for="managerPass">Password (demo)</label>
+      <input id="managerPass" type="password" autocomplete="off" placeholder="Demo password">
+      <p class="mut">Demo password: <b>manager123</b> — demo only, must be removed before real use.</p>
+      <button class="btn" id="managerLoginBtn" type="button" data-en="Login as Manager" data-bm="Log masuk sebagai Manager">Login as Manager</button>
+    </div>
+
+    <div class="card hidden" id="login-admin">
+      <h2 data-en="Admin login" data-bm="Log masuk Admin">Admin login</h2>
+      <p class="mut" data-en="Staff accounts, menu items, targets, full control." data-bm="Akaun staff, item menu, sasaran, kawalan penuh.">Staff accounts, menu items, targets, full control.</p>
+      <label for="adminPass">Password (demo)</label>
+      <input id="adminPass" type="password" autocomplete="off" placeholder="Demo password">
+      <p class="mut">Demo password: <b>admin123</b> — demo only, must be removed before real use.</p>
+      <button class="btn" id="adminLoginBtn" type="button" data-en="Login as Admin" data-bm="Log masuk sebagai Admin">Login as Admin</button>
+    </div>
+    <div class="msg err" id="loginMsg" role="alert"></div>
+  </section>
+
+  <!-- APP -->
+  <section id="appView" class="hidden">
+    <div class="card topbar">
+      <div><b id="whoami"></b><div class="mut" id="roleLabel"></div></div>
+      <button class="ghost" id="logoutBtn" type="button" data-en="Logout" data-bm="Log keluar">Logout</button>
+    </div>
+    <div id="dashboard"></div>
+    <div class="msg" id="appMsg" role="status"></div>
+  </section>
+</div>
+
+<script>
+"use strict";
+/* DEMO ONLY passwords. Remove before real use; real login must be server-side. */
+const DEMO_PASSWORDS = { staff: "staff123", manager: "manager123", admin: "admin123" };
+const LS_KEY = "chakzTrackerV1";
+let session = null;          // {role, name}
+let pendingPhoto = null;     // compressed data URL for next entry
+let reportDate = todayISO();
+let boardMonth = todayISO().slice(0, 7);
+
+function todayISO() {
+  const d = new Date();
+  return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+}
+function esc(x) {
+  return String(x == null ? "" : x).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+}
+function seedState() {
+  return {
+    lang: "en",
+    staff: [
+      { name: "Aisyah", active: true, password: DEMO_PASSWORDS.staff },
+      { name: "Amin", active: true, password: DEMO_PASSWORDS.staff },
+      { name: "Fenny", active: true, password: DEMO_PASSWORDS.staff },
+      { name: "Ka Aisyah", active: true, password: DEMO_PASSWORDS.staff }
+    ],
+    items: ["Tomahawk", "Striploin"],
+    targets: { "Tomahawk": 20, "Striploin": 30, "reviews": 20 },
+    entries: [{
+      id: "seed-2026-12-27",
+      date: "2026-12-27",
+      staff: "Aisyah",
+      qtys: { "Tomahawk": null, "Striploin": 1 },
+      table: "10",
+      reviewer: "Amin, Fenny, Aisyah, Ka Aisyah",
+      reviewCount: 4,
+      photo: null,
+      status: "pending",
+      reason: "",
+      history: ["Seeded from 27 Dec 2026 WhatsApp record. Tomahawk was blank, so it stays Not entered."]
+    }]
+  };
+}
+let state = loadState();
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw) { const s = JSON.parse(raw); if (s && s.staff && s.entries) {
+      s.staff.forEach(p => { if (!p.password) p.password = DEMO_PASSWORDS.staff; });
+      return s;
+    } }
+  } catch (e) { /* fall through to seed */ }
+  return seedState();
+}
+function saveState() {
+  try { localStorage.setItem(LS_KEY, JSON.stringify(state)); return true; }
+  catch (e) {
+    setMsg("Storage full. Photo is too large or too many photos saved. Entry was not saved.", true);
+    return false;
+  }
+}
+function setMsg(text, isErr) {
+  const el = document.getElementById("appMsg");
+  el.textContent = text || "";
+  el.className = "msg" + (isErr ? " err" : "");
+}
+function fmtQty(v) { return (v === null || v === undefined) ? "Not entered" : String(v); }
+function statusPill(e) {
+  if (e.status === "approved") return '<span class="pill ok">Approved</span>';
+  if (e.status === "rejected") return '<span class="pill bad">Rejected</span>';
+  return '<span class="pill">Pending</span>';
+}
+/* ---------- Language toggle (main labels) ---------- */
+function applyLang() {
+  document.querySelectorAll("[data-en]").forEach(el => {
+    el.textContent = state.lang === "bm" ? el.dataset.bm : el.dataset.en;
+  });
+  document.getElementById("langBtn").textContent = state.lang === "bm" ? "EN" : "BM";
+  document.documentElement.lang = state.lang === "bm" ? "ms" : "en";
+}
+document.getElementById("langBtn").addEventListener("click", () => {
+  state.lang = state.lang === "bm" ? "en" : "bm";
+  saveState(); applyLang();
+  if (session) renderDashboard();
+});
+
+/* ---------- Login ---------- */
+document.querySelectorAll("[data-login-tab]").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("[data-login-tab]").forEach(b => b.classList.toggle("on", b === btn));
+    ["staff", "manager", "admin"].forEach(r =>
+      document.getElementById("login-" + r).classList.toggle("hidden", r !== btn.dataset.loginTab));
+    document.getElementById("loginMsg").textContent = "";
+  });
+});
+function fillStaffSelect() {
+  const sel = document.getElementById("staffName");
+  sel.innerHTML = state.staff.map(s =>
+    '<option value="' + esc(s.name) + '">' + esc(s.name) + (s.active ? "" : " (inactive)") + "</option>").join("");
+}
+function loginError(t) { document.getElementById("loginMsg").textContent = t; }
+function doLogin(role, name) {
+  session = { role: role, name: name };
+  document.getElementById("loginView").classList.add("hidden");
+  document.getElementById("appView").classList.remove("hidden");
+  document.getElementById("whoami").textContent = name;
+  document.getElementById("roleLabel").textContent =
+    role === "staff" ? "Staff" : role === "manager" ? "Manager" : "Admin";
+  setMsg("");
+  renderDashboard();
+}
+document.getElementById("staffLoginBtn").addEventListener("click", () => {
+  const name = document.getElementById("staffName").value;
+  const person = state.staff.find(s => s.name === name);
+  if (!person) return loginError("Staff not found. Ask Admin to create your account.");
+  if (!person.active) return loginError(name + " is inactive and cannot log in. Ask Admin.");
+  if (document.getElementById("staffPass").value !== (person.password || DEMO_PASSWORDS.staff))
+    return loginError("Wrong password.");
+  doLogin("staff", name);
+});
+document.getElementById("managerLoginBtn").addEventListener("click", () => {
+  if (document.getElementById("managerPass").value !== DEMO_PASSWORDS.manager)
+    return loginError("Wrong demo password.");
+  doLogin("manager", "Manager");
+});
+document.getElementById("adminLoginBtn").addEventListener("click", () => {
+  if (document.getElementById("adminPass").value !== DEMO_PASSWORDS.admin)
+    return loginError("Wrong demo password.");
+  doLogin("admin", "Admin");
+});
+document.getElementById("logoutBtn").addEventListener("click", () => {
+  session = null; pendingPhoto = null;
+  document.getElementById("appView").classList.add("hidden");
+  document.getElementById("loginView").classList.remove("hidden");
+  fillStaffSelect();
+});
+
+/* ---------- Shared pieces ---------- */
+function totals(entries) {
+  const t = { reviews: 0 };
+  state.items.forEach(i => t[i] = 0);
+  entries.forEach(e => {
+    state.items.forEach(i => { if (typeof e.qtys[i] === "number") t[i] += e.qtys[i]; });
+    t.reviews += e.reviewCount || 0;
+  });
+  return t;
+}
+function statsHTML(entries) {
+  const t = totals(entries);
+  const cells = state.items.slice(0, 2).map(i =>
+    '<div class="stat"><small>' + esc(i) + "</small><b>" + t[i] + "</b></div>").join("");
+  return '<div class="stats">' + cells +
+    '<div class="stat"><small>Google Reviews</small><b>' + t.reviews + "</b></div></div>";
+}
+function entryCard(e, role) {
+  const lines = state.items.map(i => esc(i) + ": <b>" + esc(fmtQty(e.qtys[i])) + "</b>").join(" &middot; ");
+  let html = '<div class="row"><span><b>' + esc(e.staff) + "</b> &middot; " + esc(e.date) +
+    " &middot; Table " + esc(e.table || "-") + '<br><span class="mut">' + lines +
+    (e.reviewer ? "<br>Google review: " + esc(e.reviewer) + " (" + (e.reviewCount || 0) + ")" : "") +
+    (e.reason ? "<br>Reason: " + esc(e.reason) : "") +
+    (e.history && e.history.length ? "<br>" + e.history.map(esc).join("<br>") : "") +
+    "</span></span>" + statusPill(e) + "</div>";
+  if (e.photo) html += '<img class="thumb" alt="Google review photo proof" src="' + e.photo + '">';
+  if (role === "manager" && e.status === "pending") {
+    html += '<label>Reason (required to reject)</label>' +
+      '<input id="reason-' + esc(e.id) + '" type="text" placeholder="Example: photo does not match">' +
+      '<div class="actions">' +
+      '<button class="ghost" type="button" data-action="approve" data-id="' + esc(e.id) + '">Approve</button>' +
+      '<button class="ghost" type="button" data-action="reject" data-id="' + esc(e.id) + '">Reject</button></div>';
+  }
+  if (role === "admin") {
+    html += '<div class="actions"><button class="ghost" type="button" data-action="delete" data-id="' +
+      esc(e.id) + '">Delete entry</button></div>';
+  }
+  return html;
+}
+function leaderboardHTML() {
+  const monthEntries = state.entries.filter(e => e.date.slice(0, 7) === boardMonth && e.status !== "rejected");
+  const head = "<tr><th>Staff</th>" + state.items.map(i => "<th>" + esc(i) + "</th>").join("") + "<th>Reviews</th></tr>";
+  const rows = state.staff.map(s => {
+    const mine = monthEntries.filter(e => e.staff === s.name);
+    const t = totals(mine);
+    const cell = (val, target) => {
+      const pct = target > 0 ? Math.min(100, Math.round(val / target * 100)) : 0;
+      return "<td><b>" + val + "</b> / " + (target || 0) +
+        '<div class="bar"><i style="width:' + pct + '%"></i></div><span class="mut">' + pct + "%</span></td>";
+    };
+    return "<tr><td><b>" + esc(s.name) + "</b>" + (s.active ? "" : '<br><span class="mut">inactive</span>') + "</td>" +
+      state.items.map(i => cell(t[i], state.targets[i] || 0)).join("") +
+      cell(t.reviews, state.targets.reviews || 0) + "</tr>";
+  }).join("");
+  return '<div class="card"><h2>Monthly Leaderboard + Target</h2>' +
+    '<label for="boardMonth">Month</label><input id="boardMonth" type="month" value="' + esc(boardMonth) + '">' +
+    '<div style="overflow-x:auto"><table>' + head + rows + "</table></div>" +
+    '<p class="mut">Rejected entries are not counted. Target is per staff, per month.</p></div>';
+}
+function missingHTML() {
+  const submitted = new Set(state.entries.filter(e => e.date === reportDate && e.status !== "rejected").map(e => e.staff));
+  const rows = state.staff.filter(s => s.active).map(s =>
+    '<div class="row"><span><b>' + esc(s.name) + "</b></span>" +
+    (submitted.has(s.name) ? '<span class="pill ok">Submitted</span>' : '<span class="pill bad">Not submitted</span>') +
+    "</div>").join("");
+  return '<div class="card"><h2>Missing Entry List</h2>' +
+    '<label for="reportDate">Date</label><input id="reportDate" type="date" value="' + esc(reportDate) + '">' +
+    rows + "</div>";
+}
+function reportText(date) {
+  const day = state.entries.filter(e => e.date === date && e.status !== "rejected");
+  const d = new Date(date + "T00:00:00");
+  const months = ["January","February","March","April","May","June","July","August","September","October","November","December"];
+  let out = d.getDate() + " " + months[d.getMonth()] + " Rekod Jualan\nChakz Ayer 8\n";
+  state.items.forEach(item => {
+    const withQty = day.filter(e => typeof e.qtys[item] === "number");
+    const total = withQty.reduce((a, e) => a + e.qtys[item], 0);
+    out += "\n" + item + ": " + (withQty.length ? total : "Not entered") + "\n";
+    withQty.filter(e => e.qtys[item] > 0).forEach((e, idx) => {
+      out += (idx + 1) + ") " + e.staff + " - Table " + (e.table || "-") + " x" + e.qtys[item] + "\n";
+    });
+    day.filter(e => e.qtys[item] === null || e.qtys[item] === undefined)
+      .forEach(e => { out += e.staff + ": Not entered\n"; });
+  });
+  const reviewTotal = day.reduce((a, e) => a + (e.reviewCount || 0), 0);
+  out += "\nGoogle Review: " + reviewTotal + "\n";
+  let n = 0;
+  day.forEach(e => {
+    if (!e.reviewer) return;
+    e.reviewer.split(",").map(x => x.trim()).filter(Boolean)
+      .forEach(name => { n += 1; out += n + ". " + name + "\n"; });
+  });
+  return out.trim();
+}
+function whatsappHTML() {
+  return '<div class="card"><h2>WhatsApp Daily Report</h2>' +
+    '<p class="mut">Uses the Missing Entry List date above.</p>' +
+    '<pre id="reportPreview">' + esc(reportText(reportDate)) + "</pre>" +
+    '<button class="btn green" type="button" data-action="copy-report">Copy WhatsApp Report</button></div>';
+}
+function csvHTML() {
+  return '<div class="card"><h2>Export</h2><p class="mut">Download all entries as CSV (opens in Excel).</p>' +
+    '<button class="btn" type="button" data-action="export-csv">Export CSV</button></div>';
+}
+/* ---------- Dashboards ---------- */
+function staffHTML() {
+  const mine = state.entries.filter(e => e.staff === session.name)
+    .slice().sort((a, b) => b.date.localeCompare(a.date));
+  const qtyFields = state.items.map(i =>
+    '<div><label for="qty-' + esc(i) + '">' + esc(i) + ' quantity</label>' +
+    '<input id="qty-' + esc(i) + '" type="number" min="0" step="1" inputmode="numeric" ' +
+    'placeholder="Leave blank = Not entered"></div>').join("");
+  return statsHTML(mine) +
+    '<div class="card"><h2>Add today\'s entry</h2>' +
+    '<p class="mut">Blank quantity stays "Not entered". Type 0 only if it is really zero.</p>' +
+    '<label for="entryDate">Date</label><input id="entryDate" type="date" value="' + todayISO() + '">' +
+    '<div class="two">' + qtyFields + "</div>" +
+    '<div class="two"><div><label for="entryTable">Table number</label>' +
+    '<input id="entryTable" type="text" inputmode="numeric" placeholder="Example: 10"></div>' +
+    '<div><label for="entryReviewer">Google reviewer name (optional)</label>' +
+    '<input id="entryReviewer" type="text" placeholder="Customer name"></div></div>' +
+    '<p class="mut">Google review is optional. If you add a review, photo proof is mandatory.</p>' +
+    '<label for="entryPhoto">Google review photo proof (mandatory if review added)</label>' +
+    '<input id="entryPhoto" type="file" accept="image/*">' +
+    '<div id="photoPreview"></div>' +
+    '<button class="btn" type="button" data-action="add-entry" style="margin-top:14px">Save entry</button></div>' +
+    '<div class="card"><h2>My entries</h2>' +
+    (mine.length ? mine.map(e => entryCard(e, "staff")).join("") : '<p class="mut">No entry yet.</p>') +
+    "</div>" +
+    '<div class="card"><h2>Change my password</h2>' +
+    '<label for="myOldPass">Current password</label><input id="myOldPass" type="password" autocomplete="current-password">' +
+    '<label for="myNewPass">New password</label><input id="myNewPass" type="password" autocomplete="new-password" placeholder="Minimum 6 characters">' +
+    '<label for="myNewPass2">Confirm new password</label><input id="myNewPass2" type="password" autocomplete="new-password">' +
+    '<button class="btn" type="button" data-action="change-my-password" style="margin-top:12px">Change password</button></div>' +
+    leaderboardHTML();
+}
+function managerHTML() {
+  const all = state.entries.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return statsHTML(state.entries.filter(e => e.status !== "rejected")) +
+    missingHTML() + whatsappHTML() +
+    '<div class="card"><h2>All staff entries</h2>' +
+    (all.length ? all.map(e => entryCard(e, "manager")).join("") : '<p class="mut">No entry yet.</p>') +
+    "</div>" + leaderboardHTML() + csvHTML();
+}
+function adminHTML() {
+  const staffRows = state.staff.map(s =>
+    '<div class="row"><span><b>' + esc(s.name) + '</b><br><span class="mut">Staff login</span></span>' +
+    (s.active ? '<span class="pill ok">Active</span>' : '<span class="pill bad">Inactive</span>') +
+    '<button class="ghost small" type="button" data-action="toggle-staff" data-name="' + esc(s.name) + '">' +
+    (s.active ? "Deactivate" : "Activate") + "</button></div>").join("");
+  const targetFields = state.items.map(i =>
+    '<div><label for="target-' + esc(i) + '">' + esc(i) + ' monthly target</label>' +
+    '<input id="target-' + esc(i) + '" type="number" min="0" step="1" value="' + (state.targets[i] || 0) + '"></div>').join("");
+  const all = state.entries.slice().sort((a, b) => b.date.localeCompare(a.date));
+  return statsHTML(state.entries.filter(e => e.status !== "rejected")) +
+    '<div class="card"><h2>Staff accounts</h2>' + staffRows +
+    '<label for="newStaff">New staff name</label><input id="newStaff" type="text" placeholder="Staff name">' +
+    '<label for="newStaffPass">New staff password</label><input id="newStaffPass" type="password" autocomplete="new-password" placeholder="Leave blank = staff123 (demo)">' +
+    '<button class="btn" type="button" data-action="add-staff" style="margin-top:12px">Add staff</button>' +
+    '<h2 style="margin-top:22px">Change staff password</h2>' +
+    '<label for="passStaff">Staff</label><select id="passStaff">' +
+    state.staff.map(s => '<option value="' + esc(s.name) + '">' + esc(s.name) + "</option>").join("") + "</select>" +
+    '<label for="adminNewPass">New password</label><input id="adminNewPass" type="password" autocomplete="new-password" placeholder="Minimum 6 characters">' +
+    '<label for="adminNewPass2">Confirm new password</label><input id="adminNewPass2" type="password" autocomplete="new-password">' +
+    '<button class="btn" type="button" data-action="admin-change-password" style="margin-top:12px">Change staff password</button></div>' +
+    '<div class="card"><h2>Menu items</h2><p class="mut">Current: ' + state.items.map(esc).join(", ") +
+    '. A new item appears in the staff entry form straight away.</p>' +
+    '<label for="newItem">New menu item</label><input id="newItem" type="text" placeholder="Example: Ribeye">' +
+    '<button class="btn" type="button" data-action="add-item" style="margin-top:12px">Add menu item</button></div>' +
+    '<div class="card"><h2>Monthly targets (per staff)</h2><div class="two">' + targetFields +
+    '<div><label for="target-reviews">Google Reviews monthly target</label>' +
+    '<input id="target-reviews" type="number" min="0" step="1" value="' + (state.targets.reviews || 0) + '"></div></div>' +
+    '<button class="btn" type="button" data-action="save-targets" style="margin-top:12px">Save targets</button></div>' +
+    missingHTML() + whatsappHTML() +
+    '<div class="card"><h2>All entries (Admin can delete)</h2>' +
+    (all.length ? all.map(e => entryCard(e, "admin")).join("") : '<p class="mut">No entry yet.</p>') +
+    "</div>" + leaderboardHTML() + csvHTML() +
+    '<div class="card"><h2>Demo data</h2><p class="mut">Reset this browser back to the 27 Dec 2026 seed data.</p>' +
+    '<button class="ghost" type="button" data-action="reset-demo">Reset demo data</button></div>';
+}
+function renderDashboard() {
+  const dash = document.getElementById("dashboard");
+  dash.innerHTML = session.role === "staff" ? staffHTML()
+    : session.role === "manager" ? managerHTML() : adminHTML();
+  const rd = document.getElementById("reportDate");
+  if (rd) rd.addEventListener("change", () => { reportDate = rd.value || todayISO(); renderDashboard(); });
+  const bm = document.getElementById("boardMonth");
+  if (bm) bm.addEventListener("change", () => { boardMonth = bm.value || todayISO().slice(0, 7); renderDashboard(); });
+  const photo = document.getElementById("entryPhoto");
+  if (photo) photo.addEventListener("change", onPhotoChosen);
+}
+
+/* ---------- Photo proof: compress before localStorage ---------- */
+function onPhotoChosen(ev) {
+  const file = ev.target.files && ev.target.files[0];
+  pendingPhoto = null;
+  if (!file) return;
+  if (!file.type.startsWith("image/")) return setMsg("Photo proof must be an image file.", true);
+  if (file.size > 12 * 1024 * 1024) return setMsg("Photo is too large (over 12 MB). Take a smaller screenshot.", true);
+  const img = new Image();
+  const url = URL.createObjectURL(file);
+  img.onload = () => {
+    URL.revokeObjectURL(url);
+    const max = 900;
+    const scale = Math.min(1, max / Math.max(img.width, img.height));
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.width * scale);
+    canvas.height = Math.round(img.height * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const dataUrl = canvas.toDataURL("image/jpeg", 0.75);
+    if (dataUrl.length > 700000) {
+      setMsg("Photo is still too large after compression. Crop the screenshot and try again.", true);
+      return;
+    }
+    pendingPhoto = dataUrl;
+    document.getElementById("photoPreview").innerHTML =
+      '<img class="thumb" alt="Photo proof preview" src="' + dataUrl + '">';
+    setMsg("Photo proof ready. Save the entry to attach it.");
+  };
+  img.onerror = () => { URL.revokeObjectURL(url); setMsg("Could not read that photo. Try another screenshot.", true); };
+  img.src = url;
+}
+
+/* ---------- Actions ---------- */
+function parseQty(raw, item) {
+  const v = String(raw == null ? "" : raw).trim();
+  if (v === "") return { ok: true, value: null };       // blank = Not entered, never 0
+  const n = Number(v);
+  if (!Number.isInteger(n) || n < 0)
+    return { ok: false, error: item + " quantity must be a whole number, 0 or more. Negative quantity is not allowed." };
+  return { ok: true, value: n };
+}
+document.getElementById("dashboard").addEventListener("click", async ev => {
+  const btn = ev.target.closest("[data-action]");
+  if (!btn || !session) return;
+  const action = btn.dataset.action;
+
+  if (action === "add-entry") {
+    const qtys = {};
+    for (const item of state.items) {
+      const parsed = parseQty(document.getElementById("qty-" + item).value, item);
+      if (!parsed.ok) return setMsg(parsed.error, true);
+      qtys[item] = parsed.value;
+    }
+    const reviewer = document.getElementById("entryReviewer").value.trim();
+    if (reviewer && !pendingPhoto)
+      return setMsg("Photo proof is mandatory if you add a Google review. Upload the review screenshot, or remove the reviewer name.", true);
+    if (!reviewer && pendingPhoto)
+      return setMsg("Write the Google reviewer name for this photo proof, or remove the photo.", true);
+    const entry = {
+      id: "e" + Date.now(),
+      date: document.getElementById("entryDate").value || todayISO(),
+      staff: session.name,
+      qtys: qtys,
+      table: document.getElementById("entryTable").value.trim() || "-",
+      reviewer: reviewer,
+      reviewCount: reviewer ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
+      photo: pendingPhoto,
+      status: "pending",
+      reason: "",
+      history: []
+    };
+    state.entries.push(entry);
+    if (!saveState()) { state.entries.pop(); return; }
+    pendingPhoto = null;
+    renderDashboard();
+    setMsg("Entry saved. Manager approval is pending.");
+  }
+
+  if (action === "approve" || action === "reject") {
+    const entry = state.entries.find(e => e.id === btn.dataset.id);
+    if (!entry) return;
+    const reason = (document.getElementById("reason-" + entry.id).value || "").trim();
+    if (action === "reject" && !reason) return setMsg("Write a reason before rejecting.", true);
+    entry.status = action === "approve" ? "approved" : "rejected";
+    entry.reason = reason;
+    entry.history = entry.history || [];
+    entry.history.push((action === "approve" ? "Approved" : "Rejected") + " by Manager" +
+      (reason ? ": " + reason : "") + " (" + todayISO() + ")");
+    saveState(); renderDashboard();
+    setMsg("Entry " + entry.status + ".");
+  }
+
+  if (action === "delete") {
+    if (!confirm("Delete this entry? This cannot be undone.")) return;
+    state.entries = state.entries.filter(e => e.id !== btn.dataset.id);
+    saveState(); renderDashboard();
+    setMsg("Entry deleted.");
+  }
+
+  if (action === "add-staff") {
+    const name = document.getElementById("newStaff").value.trim();
+    if (!name) return setMsg("Write the staff name first.", true);
+    if (state.staff.some(s => s.name.toLowerCase() === name.toLowerCase()))
+      return setMsg("That staff name already exists.", true);
+    const newPass = document.getElementById("newStaffPass").value;
+    if (newPass && newPass.length < 6)
+      return setMsg("Staff password must be at least 6 characters.", true);
+    state.staff.push({ name: name, active: true, password: newPass || DEMO_PASSWORDS.staff });
+    saveState(); fillStaffSelect(); renderDashboard();
+    setMsg("Staff added: " + name);
+  }
+
+  if (action === "change-my-password") {
+    const person = state.staff.find(s => s.name === session.name);
+    if (!person) return setMsg("Staff account not found.", true);
+    const oldPass = document.getElementById("myOldPass").value;
+    const newPass = document.getElementById("myNewPass").value;
+    const newPass2 = document.getElementById("myNewPass2").value;
+    if (oldPass !== (person.password || DEMO_PASSWORDS.staff))
+      return setMsg("Current password is wrong.", true);
+    if (newPass.length < 6) return setMsg("New password must be at least 6 characters.", true);
+    if (newPass !== newPass2) return setMsg("New password and confirm password do not match.", true);
+    person.password = newPass;
+    if (!saveState()) return;
+    renderDashboard();
+    setMsg("Your password has been changed. Use the new password next login.");
+  }
+
+  if (action === "admin-change-password") {
+    const name = document.getElementById("passStaff").value;
+    const person = state.staff.find(s => s.name === name);
+    if (!person) return setMsg("Staff account not found.", true);
+    const newPass = document.getElementById("adminNewPass").value;
+    const newPass2 = document.getElementById("adminNewPass2").value;
+    if (newPass.length < 6) return setMsg("New password must be at least 6 characters.", true);
+    if (newPass !== newPass2) return setMsg("New password and confirm password do not match.", true);
+    person.password = newPass;
+    if (!saveState()) return;
+    renderDashboard();
+    setMsg("Password changed for " + person.name + ".");
+  }
+
+  if (action === "toggle-staff") {
+    const person = state.staff.find(s => s.name === btn.dataset.name);
+    if (!person) return;
+    person.active = !person.active;
+    saveState(); fillStaffSelect(); renderDashboard();
+    setMsg(person.name + " is now " + (person.active ? "active." : "inactive and cannot log in."));
+  }
+
+  if (action === "add-item") {
+    const item = document.getElementById("newItem").value.trim();
+    if (!item) return setMsg("Write the menu item name first.", true);
+    if (state.items.some(i => i.toLowerCase() === item.toLowerCase()))
+      return setMsg("That menu item already exists.", true);
+    state.items.push(item);
+    if (state.targets[item] === undefined) state.targets[item] = 10;
+    saveState(); renderDashboard();
+    setMsg("Menu item added: " + item + ". It now appears in the staff entry form.");
+  }
+
+  if (action === "save-targets") {
+    for (const item of state.items) {
+      const parsed = parseQty(document.getElementById("target-" + item).value, item + " target");
+      if (!parsed.ok) return setMsg(parsed.error, true);
+      state.targets[item] = parsed.value === null ? 0 : parsed.value;
+    }
+    const rev = parseQty(document.getElementById("target-reviews").value, "Reviews target");
+    if (!rev.ok) return setMsg(rev.error, true);
+    state.targets.reviews = rev.value === null ? 0 : rev.value;
+    saveState(); renderDashboard();
+    setMsg("Monthly targets saved.");
+  }
+
+  if (action === "copy-report") {
+    const text = reportText(reportDate);
+    try {
+      await navigator.clipboard.writeText(text);
+      setMsg("WhatsApp report copied. Paste it in the WhatsApp group.");
+    } catch (e) {
+      setMsg("Copy failed in this browser. Select the report text above and copy it manually.", true);
+    }
+  }
+
+  if (action === "export-csv") {
+    const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
+    const header = ["Date", "Staff"].concat(state.items)
+      .concat(["Table", "Google reviewer", "Review count", "Status", "Reason"]);
+    const lines = [header.map(q).join(",")];
+    state.entries.slice().sort((a, b) => a.date.localeCompare(b.date)).forEach(e => {
+      lines.push([e.date, e.staff]
+        .concat(state.items.map(i => fmtQty(e.qtys[i])))
+        .concat([e.table || "-", e.reviewer || "", e.reviewCount || 0, e.status, e.reason || ""])
+        .map(q).join(","));
+    });
+    const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "chakz-sales-tracker.csv";
+    a.click();
+    URL.revokeObjectURL(a.href);
+    setMsg("CSV exported.");
+  }
+
+  if (action === "reset-demo") {
+    if (!confirm("Reset demo data back to the 27 Dec 2026 seed?")) return;
+    const lang = state.lang;
+    state = seedState(); state.lang = lang;
+    saveState(); fillStaffSelect(); renderDashboard();
+    setMsg("Demo data reset.");
+  }
+});
+
+/* ---------- Init ---------- */
+fillStaffSelect();
+applyLang();
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+  navigator.serviceWorker.register("sw.js").catch(() => {});
+}
+</script>
+</body>
+</html>
