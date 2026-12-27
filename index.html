@@ -814,7 +814,9 @@ $("exportConfirmBtn").addEventListener("click", () => {
   const range = selectedExportRange();
   if (!range) return setMsg("Choose a valid From and To date.", true);
   closeExportSheet();
-  if (exportFormat === "pdf") exportPDF(range); else exportCSV(range);
+  if (exportFormat === "pdf") exportPDF(range);
+  else if (exportFormat === "excel") exportExcel(range);
+  else exportCSV(range);
 });
 
 $("logoutBtn").addEventListener("click", async () => {
@@ -1268,9 +1270,11 @@ function openExportSheet(format) {
   $("exportSheetTitle").textContent = "Select date range";
   $("exportSheetSub").textContent = format === "pdf"
     ? "PDF report will include summary, leaderboard, graphs and entry details for this range."
+    : format === "excel"
+    ? "Excel will include a Summary sheet (totals, leaderboard, graphs) and an Entries sheet for this range."
     : "CSV will include entries in this range.";
   $("exportConfirmBtn").textContent =
-    format === "pdf" ? "Export PDF" : "Export CSV";
+    format === "pdf" ? "Export PDF" : format === "excel" ? "Export Excel" : "Export CSV";
   $("exportRangeOptions").innerHTML = EXPORT_PRESETS.map(([v, label]) =>
     '<label class="range-opt"><input type="radio" name="exportRange" value="' +
     v + '"' + (v === exportPreset ? " checked" : "") + ">" + esc(label) +
@@ -1419,10 +1423,426 @@ function exportPDF(range) {
   setTimeout(() => window.print(), 60);
 }
 
+/* XLSX START */
+/* Professional 2-sheet Excel (.xlsx) export, generated client-side with
+   no library: manual ZIP (store) + OOXML workbook with real styles. */
+function xlsxEsc(s) {
+  return String(s == null ? "" : s)
+    .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;").replace(/'/g, "&apos;")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F]/g, "");
+}
+function xlsxCol(n) {           // 1 -> A, 27 -> AA
+  let s = "";
+  while (n > 0) { const m = (n - 1) % 26; s = String.fromCharCode(65 + m) + s; n = (n - m - 1) / 26; }
+  return s;
+}
+const XLSX_CRC_TABLE = (() => {
+  const t = new Int32Array(256);
+  for (let n = 0; n < 256; n++) {
+    let c = n;
+    for (let k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1;
+    t[n] = c;
+  }
+  return t;
+})();
+function xlsxCrc32(bytes) {
+  let c = -1;
+  for (let i = 0; i < bytes.length; i++)
+    c = (c >>> 8) ^ XLSX_CRC_TABLE[(c ^ bytes[i]) & 0xFF];
+  return (c ^ -1) >>> 0;
+}
+function xlsxZipStore(files) {  // files: [{name, text}] -> Uint8Array
+  const enc = new TextEncoder();
+  const chunks = [], central = [];
+  let offset = 0;
+  const u16 = v => [v & 255, (v >>> 8) & 255];
+  const u32 = v => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255, (v >>> 24) & 255];
+  files.forEach(f => {
+    const name = enc.encode(f.name), data = enc.encode(f.text);
+    const crc = xlsxCrc32(data);
+    const local = [].concat(u32(0x04034b50), u16(20), u16(0x0800), u16(0),
+      u16(0), u16(0x21), u32(crc), u32(data.length), u32(data.length),
+      u16(name.length), u16(0));
+    chunks.push(new Uint8Array(local), name, data);
+    central.push(new Uint8Array([].concat(u32(0x02014b50), u16(20), u16(20),
+      u16(0x0800), u16(0), u16(0), u16(0x21), u32(crc), u32(data.length),
+      u32(data.length), u16(name.length), u16(0), u16(0), u16(0), u16(0),
+      u32(0), u32(offset))), name);
+    offset += local.length + name.length + data.length;
+  });
+  let centralSize = 0;
+  central.forEach(c => centralSize += c.length);
+  const end = new Uint8Array([].concat(u32(0x06054b50), u16(0), u16(0),
+    u16(files.length), u16(files.length), u32(centralSize), u32(offset),
+    u16(0)));
+  const out = new Uint8Array(offset + centralSize + end.length);
+  let pos = 0;
+  chunks.concat(central, [end]).forEach(c => { out.set(c, pos); pos += c.length; });
+  return out;
+}
+/* Style indexes into xl/styles.xml cellXfs below. */
+const XS = { title: 1, subtitle: 2, note: 3, section: 4, header: 5,
+  kpiLabel: 6, kpiValue: 7, text: 8, textBand: 9, center: 10,
+  centerBand: 11, num: 12, numBand: 13, bold: 14, totalText: 15,
+  totalNum: 16, bar: 17, barBand: 18, approved: 19, pending: 20,
+  rejected: 21, notEntered: 22, notEnteredBand: 23, subHead: 24 };
+function xlsxStylesXML() {
+  const font = (sz, color, bold, italic) =>
+    '<font>' + (bold ? '<b/>' : '') + (italic ? '<i/>' : '') +
+    '<sz val="' + sz + '"/><color rgb="FF' + color + '"/>' +
+    '<name val="Calibri"/></font>';
+  const fill = rgb => '<fill><patternFill patternType="solid">' +
+    '<fgColor rgb="FF' + rgb + '"/><bgColor rgb="FF' + rgb + '"/>' +
+    '</patternFill></fill>';
+  const border = color => '<border><left style="thin"><color rgb="FF' + color +
+    '"/></left><right style="thin"><color rgb="FF' + color +
+    '"/></right><top style="thin"><color rgb="FF' + color +
+    '"/></top><bottom style="thin"><color rgb="FF' + color +
+    '"/></bottom></border>';
+  const xf = (f, fl, b, h, v) =>
+    '<xf numFmtId="0" fontId="' + f + '" fillId="' + fl + '" borderId="' + b +
+    '" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1">' +
+    '<alignment horizontal="' + h + '" vertical="' + (v || 'center') +
+    '" wrapText="1"/></xf>';
+  return '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+  '<styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+  '<fonts count="13">' +
+    font(11, '1F2A12') +              // 0 normal
+    font(18, 'FFFFFF', 1) +           // 1 title
+    font(11, 'EAF4D6') +              // 2 subtitle on green
+    font(10, '5A6B45', 0, 1) +        // 3 note grey italic
+    font(13, '2E5E00', 1) +           // 4 section
+    font(11, 'FFFFFF', 1) +           // 5 header white bold
+    font(10, '4E7A00', 1) +           // 6 KPI label
+    font(16, '1F2A12', 1) +           // 7 KPI value
+    font(11, '1F2A12', 1) +           // 8 bold
+    font(11, '86B800') +              // 9 bar green
+    font(11, '2E5E00', 1) +           // 10 approved
+    font(11, '7A5200', 1) +           // 11 pending
+    font(11, '8B1A1A', 1) +           // 12 rejected
+  '</fonts>' +
+  '<fills count="11">' +
+    '<fill><patternFill patternType="none"/></fill>' +       // 0
+    '<fill><patternFill patternType="gray125"/></fill>' +    // 1
+    fill('2E5E00') +   // 2 title deep green
+    fill('4E7A00') +   // 3 header green
+    fill('EAF4D6') +   // 4 KPI / band light
+    fill('F7FBEF') +   // 5 band lighter
+    fill('DCEFC0') +   // 6 totals
+    fill('DFF2C2') +   // 7 approved
+    fill('FFF0C2') +   // 8 pending
+    fill('FBD9D9') +   // 9 rejected
+    fill('FFFFFF') +   // 10 white
+  '</fills>' +
+  '<borders count="3">' +
+    '<border><left/><right/><top/><bottom/><diagonal/></border>' +  // 0 none
+    border('D9E6C3') +   // 1 light green grid
+    border('B9D68F') +   // 2 stronger KPI border
+  '</borders>' +
+  '<cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs>' +
+  '<cellXfs count="25">' +
+    xf(0, 10, 0, 'left') +        // 0 default
+    xf(1, 2, 0, 'left') +         // 1 title
+    xf(2, 2, 0, 'left') +         // 2 subtitle
+    xf(3, 10, 0, 'left') +        // 3 note
+    xf(4, 10, 0, 'left') +        // 4 section
+    xf(5, 3, 1, 'center') +       // 5 header
+    xf(6, 4, 2, 'center') +       // 6 KPI label
+    xf(7, 4, 2, 'center') +       // 7 KPI value
+    xf(0, 10, 1, 'left') +        // 8 text
+    xf(0, 5, 1, 'left') +         // 9 text band
+    xf(0, 10, 1, 'center') +      // 10 center
+    xf(0, 5, 1, 'center') +       // 11 center band
+    xf(0, 10, 1, 'right') +       // 12 num
+    xf(0, 5, 1, 'right') +        // 13 num band
+    xf(8, 10, 1, 'left') +        // 14 bold text
+    xf(8, 6, 1, 'left') +         // 15 total text
+    xf(8, 6, 1, 'right') +        // 16 total num
+    xf(9, 10, 1, 'left') +        // 17 bar
+    xf(9, 5, 1, 'left') +         // 18 bar band
+    xf(10, 7, 1, 'center') +      // 19 approved
+    xf(11, 8, 1, 'center') +      // 20 pending
+    xf(12, 9, 1, 'center') +      // 21 rejected
+    xf(3, 10, 1, 'center') +      // 22 not entered
+    xf(3, 5, 1, 'center') +       // 23 not entered band
+    xf(8, 4, 1, 'left') +         // 24 sub-head (graph item)
+  '</cellXfs>' +
+  '<cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles>' +
+  '</styleSheet>';
+}
+/* Sheet builder: rows = [{h:height, cells:[{v, s, span}]}] */
+function xlsxSheetXML(rows, widths, opts) {
+  opts = opts || {};
+  const merges = [];
+  let xml = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+    '<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">' +
+    '<sheetPr><pageSetUpPr fitToPage="1"/></sheetPr>' +
+    '<sheetViews><sheetView workbookViewId="0" showGridLines="0">' +
+    (opts.freeze ? '<pane ySplit="' + opts.freeze + '" topLeftCell="A' +
+      (opts.freeze + 1) + '" activePane="bottomLeft" state="frozen"/>' +
+      '<selection pane="bottomLeft" activeCell="A' + (opts.freeze + 1) +
+      '" sqref="A' + (opts.freeze + 1) + '"/>' : '') +
+    '</sheetView></sheetViews>' +
+    '<sheetFormatPr defaultRowHeight="18"/>' +
+    '<cols>' + widths.map((w, i) => '<col min="' + (i + 1) + '" max="' +
+      (i + 1) + '" width="' + w + '" customWidth="1"/>').join('') + '</cols>' +
+    '<sheetData>';
+  rows.forEach((row, ri) => {
+    const r = ri + 1;
+    xml += '<row r="' + r + '"' + (row.h ? ' ht="' + row.h + '" customHeight="1"' : '') + '>';
+    let col = 1;
+    (row.cells || []).forEach(cell => {
+      const ref = xlsxCol(col) + r;
+      const s = cell.s != null ? ' s="' + cell.s + '"' : '';
+      if (cell.v === null || cell.v === undefined || cell.v === '') {
+        xml += '<c r="' + ref + '"' + s + '/>';
+      } else if (typeof cell.v === 'number') {
+        xml += '<c r="' + ref + '"' + s + '><v>' + cell.v + '</v></c>';
+      } else {
+        xml += '<c r="' + ref + '"' + s + ' t="inlineStr"><is><t xml:space="preserve">' +
+          xlsxEsc(cell.v) + '</t></is></c>';
+      }
+      if (cell.span && cell.span > 1) {
+        merges.push(ref + ':' + xlsxCol(col + cell.span - 1) + r);
+        for (let k = 1; k < cell.span; k++)
+          xml += '<c r="' + xlsxCol(col + k) + r + '"' + s + '/>';
+        col += cell.span;
+      } else col++;
+    });
+    xml += '</row>';
+  });
+  xml += '</sheetData>';
+  if (opts.filter)
+    xml += '<autoFilter ref="' + opts.filter + '"/>';
+  if (merges.length)
+    xml += '<mergeCells count="' + merges.length + '">' +
+      merges.map(m => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>';
+  xml += '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
+    '<pageMargins left="0.35" right="0.35" top="0.5" bottom="0.5" header="0.25" footer="0.25"/>' +
+    '<headerFooter><oddHeader>&amp;C&amp;"Calibri,Bold"Chak\'z Sales Tracker</oddHeader>' +
+    '<oddFooter>&amp;CPage &amp;P of &amp;N&amp;R' + xlsxEsc(opts.footerRight || '') +
+    '</oddFooter></headerFooter></worksheet>';
+  return xml;
+}
+function xlsxPeople(list) {
+  const approved = list.filter(e => e.status === 'approved');
+  let people = users.filter(u => u.role === 'staff' || u.role === 'manager')
+    .map(u => ({ uid: u.uid, name: u.name }));
+  if (!people.length) {
+    const seen = new Map();
+    list.forEach(e => { if (!seen.has(e.staffUid))
+      seen.set(e.staffUid, { uid: e.staffUid, name: e.staffName }); });
+    people = [...seen.values()];
+  }
+  return people.map(p => {
+    const t = totals(approved.filter(e => e.staffUid === p.uid));
+    return { name: p.name, t, score: boardScore(t) };
+  }).sort((a, b) => b.score - a.score ||
+    String(a.name).localeCompare(String(b.name)));
+}
+function buildExcelWorkbook(range) {
+  const list = entriesInRange(range);
+  const approved = list.filter(e => e.status === 'approved');
+  const pending = list.filter(e => e.status === 'pending');
+  const rejected = list.filter(e => e.status === 'rejected');
+  const t = totals(approved);
+  const people = xlsxPeople(list);
+  const items = appConfig.items;
+  const series = items.map(i => ({ key: i, label: i,
+      target: Number(appConfig.targets[i]) || 0 }))
+    .concat([{ key: 'reviews', label: 'Google Reviews',
+      target: Number(appConfig.targets.reviews) || 0 }]);
+  const nCols = Math.max(7, items.length + 5);  // room for all KPI boxes
+  const C = (v, s, span) => ({ v, s, span });
+  /* ---------- Sheet 1: Summary ---------- */
+  const sRows = [];
+  sRows.push({ h: 32, cells: [C("Chak'z Sales Tracker — Sales Report", XS.title, nCols)] });
+  sRows.push({ h: 20, cells: [C('Chakz Ayer 8  •  ' + range.label, XS.subtitle, nCols)] });
+  sRows.push({ cells: [C('Generated ' + todayISO() +
+    '  •  Leaderboard and graphs count approved entries only.', XS.note, nCols)] });
+  sRows.push({ cells: [] });
+  const kpis = items.map(i => [i, t[i] || 0])
+    .concat([['Google Reviews', t.reviews || 0], ['Entries', list.length],
+      ['Approved', approved.length], ['Pending', pending.length],
+      ['Rejected', rejected.length]]);
+  sRows.push({ h: 18, cells: kpis.slice(0, nCols).map(k => C(k[0].toUpperCase(), XS.kpiLabel)) });
+  sRows.push({ h: 28, cells: kpis.slice(0, nCols).map(k => C(k[1], XS.kpiValue)) });
+  sRows.push({ cells: [] });
+  sRows.push({ h: 24, cells: [C('Leaderboard', XS.section, nCols)] });
+  sRows.push({ h: 22, cells: [C('Rank', XS.header), C('Staff', XS.header)]
+    .concat(items.map(i => C(i, XS.header)))
+    .concat([C('Reviews', XS.header), C('Score', XS.header)]) });
+  people.forEach((p, idx) => {
+    const band = idx % 2 === 1;
+    sRows.push({ cells: [C(idx + 1, band ? XS.centerBand : XS.center),
+      C(p.name, band ? XS.textBand : XS.text)]
+      .concat(items.map(i => C(p.t[i] || 0, band ? XS.numBand : XS.num)))
+      .concat([C(p.t.reviews || 0, band ? XS.numBand : XS.num),
+        C(p.score, band ? XS.numBand : XS.num)]) });
+  });
+  if (!people.length)
+    sRows.push({ cells: [C('No staff data in this range.', XS.text, nCols)] });
+  sRows.push({ h: 22, cells: [C('', XS.totalText), C('TOTAL (approved)', XS.totalText)]
+    .concat(items.map(i => C(t[i] || 0, XS.totalNum)))
+    .concat([C(t.reviews || 0, XS.totalNum),
+      C(people.reduce((a, p) => a + p.score, 0), XS.totalNum)]) });
+  sRows.push({ cells: [] });
+  sRows.push({ h: 24, cells: [C('Graphs (per item)', XS.section, nCols)] });
+  series.forEach(item => {
+    sRows.push({ h: 21, cells: [C(item.label +
+      (item.target > 0 ? '  —  Target ' + item.target : ''), XS.subHead, nCols)] });
+    sRows.push({ cells: [C('', XS.header), C('Staff', XS.header),
+      C('Value', XS.header), C('Target', XS.header),
+      C('Graph', XS.header, nCols - 4)] });
+    const vals = people.map(p => ({ name: p.name,
+        value: Math.max(0, Number(p.t[item.key]) || 0) }))
+      .sort((a, b) => b.value - a.value ||
+        String(a.name).localeCompare(String(b.name)));
+    const scale = Math.max(item.target, ...vals.map(v => v.value), 1);
+    vals.forEach((v, idx) => {
+      const band = idx % 2 === 1;
+      const blocks = '█'.repeat(Math.round(v.value / scale * 24));
+      sRows.push({ cells: [C(idx + 1, band ? XS.centerBand : XS.center),
+        C(v.name, band ? XS.textBand : XS.text),
+        C(v.value, band ? XS.numBand : XS.num),
+        C(item.target, band ? XS.numBand : XS.num),
+        C(blocks, band ? XS.barBand : XS.bar, nCols - 4)] });
+    });
+    if (!vals.length)
+      sRows.push({ cells: [C('No staff data.', XS.text, nCols)] });
+    sRows.push({ cells: [] });
+  });
+  const today = todayISO();
+  const submittedToday = new Set(entries
+    .filter(e => e.date === today && e.status !== 'rejected')
+    .map(e => e.staffUid));
+  const missing = users.filter(u => u.active && u.role === 'staff' &&
+    !submittedToday.has(u.uid));
+  if (users.length) {
+    sRows.push({ h: 24, cells: [C('Missing Entry List (today ' + today + ')',
+      XS.section, nCols)] });
+    sRows.push({ cells: [C(missing.length
+      ? missing.map(u => u.name).join(', ') + ' — not submitted yet.'
+      : 'All staff have submitted today.', XS.text, nCols)] });
+  }
+  const sWidths = [14, 24].concat(items.map(() => 16)).concat([16, 12]);
+  while (sWidths.length < nCols) sWidths.push(16);
+  const summaryXML = xlsxSheetXML(sRows, sWidths,
+    { freeze: 3, footerRight: range.label });
+  /* ---------- Sheet 2: Entries ---------- */
+  const eCols = 8 + items.length;
+  const eRows = [];
+  eRows.push({ h: 32, cells: [C("Chak'z Sales Tracker — Entries", XS.title, eCols)] });
+  eRows.push({ h: 20, cells: [C('Chakz Ayer 8  •  ' + range.label +
+    '  •  ' + list.length + ' entries', XS.subtitle, eCols)] });
+  eRows.push({ cells: [] });
+  eRows.push({ h: 24, cells: [C('Date', XS.header), C('Staff', XS.header)]
+    .concat(items.map(i => C(i, XS.header)))
+    .concat([C('Table', XS.header), C('Google Review', XS.header),
+      C('Reviewer', XS.header), C('Status', XS.header),
+      C('Reason', XS.header)]) });
+  list.forEach((e, idx) => {
+    const band = idx % 2 === 1;
+    const qtyCell = i => {
+      const v = e.qtys ? e.qtys[i] : null;
+      return (v === null || v === undefined)
+        ? C('Not entered', band ? XS.notEnteredBand : XS.notEntered)
+        : C(Number(v), band ? XS.numBand : XS.num);
+    };
+    const tableNum = /^\d+$/.test(String(e.table || '').trim())
+      ? Number(e.table) : (e.table || '-');
+    eRows.push({ cells: [
+      C(e.date, band ? XS.centerBand : XS.center),
+      C(e.staffName, band ? XS.textBand : XS.text)]
+      .concat(items.map(qtyCell))
+      .concat([C(tableNum, band ? XS.centerBand : XS.center),
+        C(e.reviewCount || 0, band ? XS.numBand : XS.num),
+        C(e.reviewer || '', band ? XS.textBand : XS.text),
+        C(e.status ? e.status[0].toUpperCase() + e.status.slice(1) : '',
+          e.status === 'approved' ? XS.approved
+            : e.status === 'rejected' ? XS.rejected : XS.pending),
+        C(e.reason || '', band ? XS.textBand : XS.text)]) });
+  });
+  if (!list.length)
+    eRows.push({ cells: [C('No entries in this date range.', XS.text, eCols)] });
+  eRows.push({ h: 22, cells: [C('', XS.totalText),
+    C('TOTAL (approved)', XS.totalText)]
+    .concat(items.map(i => C(t[i] || 0, XS.totalNum)))
+    .concat([C('', XS.totalText), C(t.reviews || 0, XS.totalNum),
+      C('', XS.totalText), C('', XS.totalText), C('', XS.totalText)]) });
+  const eWidths = [14, 26].concat(items.map(() => 15))
+    .concat([10, 15, 26, 14, 30]);
+  const entriesXML = xlsxSheetXML(eRows, eWidths, { freeze: 4,
+    filter: 'A4:' + xlsxCol(eCols) + (4 + Math.max(list.length, 1)),
+    footerRight: range.label });
+  /* ---------- Workbook package ---------- */
+  const files = [
+    { name: '[Content_Types].xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>' +
+      '<Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet2.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>' +
+      '<Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>' +
+      '<Override PartName="/docProps/core.xml" ContentType="application/vnd.openxmlformats-package.core-properties+xml"/>' +
+      '</Types>' },
+    { name: '_rels/.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/>' +
+      '</Relationships>' },
+    { name: 'xl/workbook.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
+      'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
+      '<workbookPr/><bookViews><workbookView activeTab="0"/></bookViews>' +
+      '<sheets><sheet name="Summary" sheetId="1" r:id="rId1"/>' +
+      '<sheet name="Entries" sheetId="2" r:id="rId2"/></sheets>' +
+      '<definedNames>' +
+      '<definedName name="_xlnm.Print_Titles" localSheetId="1">Entries!$1:$4</definedName>' +
+      '</definedNames></workbook>' },
+    { name: 'xl/_rels/workbook.xml.rels', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">' +
+      '<Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>' +
+      '<Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet2.xml"/>' +
+      '<Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>' +
+      '</Relationships>' },
+    { name: 'xl/styles.xml', text: xlsxStylesXML() },
+    { name: 'xl/worksheets/sheet1.xml', text: summaryXML },
+    { name: 'xl/worksheets/sheet2.xml', text: entriesXML },
+    { name: 'docProps/core.xml', text:
+      '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
+      '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
+      'xmlns:dc="http://purl.org/dc/elements/1.1/">' +
+      '<dc:title>Chak\'z Sales Tracker — ' + xlsxEsc(range.label) + '</dc:title>' +
+      '<dc:creator>Chakz Ayer 8</dc:creator></cp:coreProperties>' }
+  ];
+  return xlsxZipStore(files);
+}
+function exportExcel(range) {
+  const bytes = buildExcelWorkbook(range);
+  const blob = new Blob([bytes], { type:
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'chakz-sales-' + range.start + '-to-' + range.end + '.xlsx';
+  a.click();
+  URL.revokeObjectURL(a.href);
+  setMsg('Excel exported for ' + range.label +
+    ' (Summary + Entries sheets).');
+}
+/* XLSX END */
+
 function csvHTML() {
   return '<div class="card" data-group="reports"><h2>Export</h2>' +
-    '<p class="mut">Export entries as CSV (opens in Excel) or PDF report with leaderboard, graphs and full details. You will choose the date range first.</p>' +
+    '<p class="mut">Export a professional Excel file (Summary + Entries sheets), CSV, or PDF report with leaderboard, graphs and full details. You will choose the date range first.</p>' +
     '<div class="export-actions">' +
+    '<button class="btn green" type="button" data-action="export-excel" style="grid-column:1/-1">Export Excel (.xlsx)</button>' +
     '<button class="btn" type="button" data-action="export-csv">Export CSV</button>' +
     '<button class="btn green" type="button" data-action="export-pdf">Export PDF</button></div>' +
     '<p class="mut">PDF: in the print screen choose <b>Save as PDF</b>.</p></div>';
@@ -2061,6 +2481,7 @@ $("dashboard").addEventListener("click", async ev => {
       }
     }
 
+    if (action === "export-excel") openExportSheet("excel");
     if (action === "export-csv") openExportSheet("csv");
     if (action === "export-pdf") openExportSheet("pdf");
   } catch (e) {
