@@ -12,6 +12,37 @@ document.documentElement.dataset.theme=(p==="system"?(dark?"dark":"light"):p);
 var l=localStorage.getItem("traklyLang")==="ms"?"ms":"en";
 document.documentElement.lang=l;document.documentElement.dataset.lang=l;
 }catch(e){document.documentElement.dataset.theme="light";}
+/* Neon Week: daily accent by Malaysia weekday (Mon=1 .. Sun=7) */
+var NEON=[null,
+ {name:"Volt Lime",hex:"#ABFF19"},{name:"Cyber Cyan",hex:"#00E5FF"},
+ {name:"Electric Violet",hex:"#7C4DFF"},{name:"Mint Surge",hex:"#00E676"},
+ {name:"Neon Green",hex:"#39FF14"},{name:"Neon Purple",hex:"#D500F9"},
+ {name:"Mint Laser",hex:"#00FFCC"}];
+function neonDay(){
+  try{
+    var wd=new Intl.DateTimeFormat("en-US",{timeZone:"Asia/Kuala_Lumpur",weekday:"short"}).format(new Date());
+    return {Mon:1,Tue:2,Wed:3,Thu:4,Fri:5,Sat:6,Sun:7}[wd]||1;
+  }catch(e){var d=new Date().getDay();return d===0?7:d;}
+}
+window.traklyApplyDayAccent=function(){
+  var day=neonDay(),info=NEON[day];
+  document.documentElement.dataset.day=String(day);
+  document.documentElement.dataset.accentName=info.name;
+  window.traklyDayAccent=info.hex;
+  var meta=document.querySelector('meta[name="theme-color"]');
+  if(meta)meta.setAttribute("content",info.hex);
+  var el=document.getElementById("dayAccent");
+  if(el){
+    var ms=document.documentElement.dataset.lang==="ms";
+    el.innerHTML='<span class="day-dot" aria-hidden="true"></span>'+(ms?"Hari ini: ":"Today: ")+info.name;
+  }
+  return day;
+};
+window.traklyApplyDayAccent();
+document.addEventListener("DOMContentLoaded",function(){window.traklyApplyDayAccent();});
+setInterval(function(){
+  if(String(neonDay())!==document.documentElement.dataset.day)window.traklyApplyDayAccent();
+},60000);
 document.documentElement.classList.add("booting");})();
 </script>
 
@@ -61,6 +92,24 @@ html[data-theme="amoled"]{
   --shadow-lg:0 0 0 1px rgba(171,255,25,.05),0 18px 44px rgba(0,0,0,.7);
   --ring:rgba(171,255,25,.35); --meta:#000000;
 }
+/* Neon Week daily accent — Light uses deeper shade for text/small elements,
+   Dark/AMOLED full neon. data-day set from Malaysia weekday in head script. */
+html[data-day="1"]{--hero-sub:#3E4F27;--accent:#86B800;--accent-2:#ABFF19;--accent-strong:#4D6B00;--on-accent:#142000;--ring:rgba(134,184,0,.35);--tint:#E4EEC8;--hero-1:#EAF4CB;--hero-2:#C9E48A;--line:#D2E0AC}
+html[data-day="2"]{--hero-sub:#33404D;--accent:#00A8CC;--accent-2:#00E5FF;--accent-strong:#006B80;--on-accent:#00222A;--ring:rgba(0,168,204,.35);--tint:#D6F4FB;--hero-1:#E2F8FD;--hero-2:#A8E9F7;--line:#A9DDE8}
+html[data-day="3"]{--hero-sub:#33404D;--accent:#7C4DFF;--accent-2:#651FFF;--accent-strong:#5E35D6;--on-accent:#FFFFFF;--ring:rgba(124,77,255,.38);--tint:#E7DEFF;--hero-1:#F0EAFF;--hero-2:#CDBBFF;--line:#C9B8F2}
+html[data-day="4"]{--hero-sub:#33404D;--accent:#00B85C;--accent-2:#00E676;--accent-strong:#006B36;--on-accent:#002211;--ring:rgba(0,184,92,.35);--tint:#D8F6E6;--hero-1:#E4FAEE;--hero-2:#A9EBC6;--line:#A8DCC0}
+html[data-day="5"]{--hero-sub:#33404D;--accent:#2FBF0A;--accent-2:#39FF14;--accent-strong:#1B6B00;--on-accent:#0E2400;--ring:rgba(47,191,10,.38);--tint:#E2FBD8;--hero-1:#ECFDE4;--hero-2:#B8F5A3;--line:#B2E39E}
+html[data-day="6"]{--hero-sub:#33404D;--accent:#B000CC;--accent-2:#C400E0;--accent-strong:#8E00A8;--on-accent:#FFFFFF;--ring:rgba(196,0,224,.35);--tint:#F8DFFC;--hero-1:#FBEAFF;--hero-2:#F0B8FA;--line:#E3A8EE}
+html[data-day="7"]{--hero-sub:#33404D;--accent:#00C49A;--accent-2:#00FFCC;--accent-strong:#006B55;--on-accent:#00241C;--ring:rgba(0,196,154,.35);--tint:#D6FBF2;--hero-1:#E2FDF6;--hero-2:#A3F2DE;--line:#9EDCCB}
+html[data-theme="dark"][data-day="1"],html[data-theme="amoled"][data-day="1"]{--accent:#ABFF19;--accent-2:#8FE000;--accent-strong:#ABFF19;--on-accent:#142000;--ring:rgba(171,255,25,.35);--tint:#263417;--hero-1:#243613;--hero-2:#3D5E15;--line:#3A4D22;--hero-sub:#DCE9BE}
+html[data-theme="dark"][data-day="2"],html[data-theme="amoled"][data-day="2"]{--hero-sub:#E6EEF5;--accent:#00E5FF;--accent-2:#00B8D9;--accent-strong:#00E5FF;--on-accent:#00222A;--ring:rgba(0,229,255,.35);--tint:#0B2E38;--hero-1:#06222B;--hero-2:#0B3D4D;--line:#175263}
+html[data-theme="dark"][data-day="3"],html[data-theme="amoled"][data-day="3"]{--hero-sub:#E6EEF5;--accent:#7C4DFF;--accent-2:#651FFF;--accent-strong:#B388FF;--on-accent:#FFFFFF;--ring:rgba(124,77,255,.45);--tint:#241447;--hero-1:#180B36;--hero-2:#2E1A66;--line:#45307A}
+html[data-theme="dark"][data-day="4"],html[data-theme="amoled"][data-day="4"]{--hero-sub:#E6EEF5;--accent:#00E676;--accent-2:#00C853;--accent-strong:#00E676;--on-accent:#002211;--ring:rgba(0,230,118,.35);--tint:#0B3320;--hero-1:#062417;--hero-2:#0C4530;--line:#1A5C3D}
+html[data-theme="dark"][data-day="5"],html[data-theme="amoled"][data-day="5"]{--hero-sub:#E6EEF5;--accent:#39FF14;--accent-2:#2BD60A;--accent-strong:#39FF14;--on-accent:#0E2400;--ring:rgba(57,255,20,.38);--tint:#14330B;--hero-1:#0C2406;--hero-2:#1A4D0C;--line:#2E631C}
+html[data-theme="dark"][data-day="6"],html[data-theme="amoled"][data-day="6"]{--hero-sub:#E6EEF5;--accent:#C400E0;--accent-2:#AA00FF;--accent-strong:#EA80FC;--on-accent:#FFFFFF;--ring:rgba(213,0,249,.42);--tint:#33083D;--hero-1:#24062E;--hero-2:#470D5C;--line:#5E1E78}
+html[data-theme="dark"][data-day="7"],html[data-theme="amoled"][data-day="7"]{--hero-sub:#E6EEF5;--accent:#00FFCC;--accent-2:#00D9A8;--accent-strong:#00FFCC;--on-accent:#00241C;--ring:rgba(0,255,204,.35);--tint:#0B332B;--hero-1:#06241E;--hero-2:#0C453A;--line:#1A5C4E}
+.day-accent{display:flex;align-items:center;gap:6px;margin-top:5px;font-size:11.5px;font-weight:750;color:var(--hero-sub);letter-spacing:.02em}
+.day-dot{width:9px;height:9px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 3px var(--ring);flex:none}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html{scroll-behavior:smooth}
 body{margin:0;background:var(--bg);color:var(--ink);
@@ -135,11 +184,11 @@ input,select,textarea{font-variant-numeric:tabular-nums;width:100%;min-height:54
   border-radius:18px;padding:13px 16px;background:var(--field);color:var(--ink);
   font:inherit;font-size:16px;transition:border-color .15s ease,box-shadow .15s ease}
 input::placeholder,textarea::placeholder{color:var(--mut);opacity:.75}
-input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent-strong);
   box-shadow:0 0 0 4px var(--ring)}
 textarea{min-height:52px;resize:vertical}
 input[type="file"]{padding:11px 14px;font-size:14px}
-:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+:focus-visible{outline:3px solid var(--accent-strong);outline-offset:2px}
 
 /* Tabs */
 .tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--tint);
@@ -513,6 +562,7 @@ html.booting .wrap{visibility:hidden}
       <div class="eyebrow">Trakly</div>
       <h1>Penjejak Jualan</h1>
       <div class="sub">Chakz Ayer 8 &middot; <span>Rekod jualan harian</span></div>
+      <div class="day-accent" id="dayAccent"></div>
     </div>
     <div class="spacer"></div>
     <div class="hero-actions">
@@ -1138,7 +1188,7 @@ html.booting .wrap{visibility:hidden}
     var btn=document.getElementById("themeBtn");
     if(btn)btn.textContent=labels[pref];
     var meta=document.querySelector('meta[name="theme-color"]');
-    if(meta)meta.setAttribute("content",metas[theme]);
+    if(meta)meta.setAttribute("content",window.traklyDayAccent||metas[theme]);
   }
   var pref="system";
   try{pref=localStorage.getItem("traklyTheme")||"system";}catch(e){}
