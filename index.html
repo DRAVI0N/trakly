@@ -306,6 +306,49 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
 .graph-row.own .graph-marker{box-shadow:0 0 0 2px var(--tint)}
 .graph-empty{color:var(--mut);font-size:13px;padding:12px 2px}
 
+
+/* Notifications, photo viewer, daily goals, winner */
+.topbar-actions{display:flex;gap:8px;flex-wrap:wrap;margin-left:auto}
+.topbar-actions .ghost{margin-left:0}
+.nav-badge{display:inline-grid;place-items:center;min-width:24px;height:24px;padding:0 7px;
+  margin-left:7px;border-radius:999px;background:var(--bad-bg);color:var(--bad);
+  border:1px solid var(--line);font-size:12px;font-weight:900;vertical-align:middle}
+.secnav button.on .nav-badge{background:var(--card);color:var(--bad)}
+.toast{position:fixed;left:14px;right:14px;bottom:calc(16px + env(safe-area-inset-bottom));
+  z-index:80;max-width:560px;margin:0 auto;background:var(--card);color:var(--ink);
+  border:1.5px solid var(--accent);border-radius:22px;padding:14px 16px;
+  box-shadow:var(--shadow-lg);cursor:pointer}
+.toast[hidden]{display:none}.toast b{display:block;font-size:15px}
+.toast span{color:var(--mut);font-size:13px}
+.thumb-btn{display:block;border:0;background:transparent;padding:0;margin-top:10px;
+  min-height:48px;cursor:zoom-in;border-radius:16px}
+.thumb-btn .thumb{margin-top:0}
+.photo-viewer{position:fixed;inset:0;z-index:90;background:rgba(5,10,2,.88);
+  display:flex;flex-direction:column;padding:calc(14px + env(safe-area-inset-top)) 14px calc(14px + env(safe-area-inset-bottom))}
+.photo-viewer[hidden]{display:none}
+.photo-viewer-head{display:flex;align-items:center;gap:10px;color:#F7FBEA;margin-bottom:12px}
+.photo-viewer-head b{flex:1;min-width:0}
+.photo-viewer-head .ghost{background:var(--card)}
+.photo-scroll{flex:1;overflow:auto;display:grid;place-items:center;border-radius:24px;
+  background:rgba(255,255,255,.06);touch-action:pinch-zoom pan-x pan-y}
+.photo-scroll img{max-width:100%;max-height:100%;object-fit:contain;border-radius:18px;
+  transition:transform .25s ease;transform-origin:center center}
+.photo-scroll img.zoomed{transform:scale(2.2);cursor:zoom-out}
+.photo-caption{color:#DCE9BE;text-align:center;margin-top:12px;font-weight:750}
+.daily-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px;margin-top:12px}
+.daily-item{background:var(--field);border:1px solid var(--line);border-radius:20px;padding:13px}
+.daily-item small{display:block;color:var(--mut);font-size:10px;font-weight:900;
+  text-transform:uppercase;letter-spacing:.55px}
+.daily-item b{font-size:24px;font-variant-numeric:tabular-nums}
+.streak-badge{display:inline-flex;align-items:center;gap:7px;border-radius:999px;
+  padding:7px 12px;background:var(--amber-bg);color:var(--amber);
+  border:1px solid var(--line);font-weight:900;font-size:12px}
+.crown{width:24px;height:24px;color:#B8860B;flex:0 0 24px}
+.winner-banner{background:linear-gradient(135deg,var(--tint),var(--field));
+  border:1.5px solid var(--accent);border-radius:22px;padding:14px 16px;margin-top:14px}
+.winner-banner b{font-size:16px}
+.winner-history{color:var(--mut);font-size:13px;margin-top:7px;line-height:1.65}
+
 /* Export date-range sheet + printable PDF report */
 .export-actions{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
 .export-actions .btn{width:100%}
@@ -418,13 +461,24 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
   <section id="appView" class="hidden">
     <div class="card topbar">
       <div><b id="whoami"></b><div class="mut" id="roleLabel"></div></div>
-      <button class="ghost" id="logoutBtn" type="button" data-en="Logout" data-bm="Log keluar">Logout</button>
+      <div class="topbar-actions">
+        <button class="ghost" id="notifyBtn" type="button">Enable notifications</button>
+        <button class="ghost" id="logoutBtn" type="button" data-en="Logout" data-bm="Log keluar">Logout</button>
+      </div>
     </div>
     <div id="dashboard"></div>
     <div class="msg" id="appMsg" role="status"></div>
   </section>
 </div>
 
+<div class="toast" id="appToast" role="status" hidden><b id="toastTitle"></b><span id="toastBody"></span></div>
+<div class="photo-viewer" id="photoViewer" role="dialog" aria-modal="true" aria-labelledby="photoCaption" hidden>
+  <div class="photo-viewer-head"><b>Photo proof</b>
+    <button class="ghost small" type="button" id="photoZoomBtn">Zoom</button>
+    <button class="ghost small" type="button" id="photoCloseBtn">Close</button></div>
+  <div class="photo-scroll" id="photoScroll"><img id="photoViewerImg" alt="Google review photo proof enlarged"></div>
+  <div class="photo-caption" id="photoCaption"></div>
+</div>
 <div class="sheet-backdrop" id="exportSheet" hidden>
   <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="exportSheetTitle">
     <h2 id="exportSheetTitle">Select date range</h2>
@@ -499,6 +553,17 @@ let publishTimer = null;
 let publishedHashes = {};
 let boardPublishWarned = false;
 let boardView = "ranking";
+let notifyEnabled = false;
+try { notifyEnabled = localStorage.getItem("traklyNotifications") === "1"; } catch (e) {}
+let seenEntryState = new Map();
+let notifiedKeys = new Set();
+let entriesPrimed = false;
+let toastTimer = null;
+let toastSection = null;
+let winnerAggs = {};
+let winnerAggUnsubs = [];
+let urlSection = null;
+try { urlSection = new URLSearchParams(location.search).get("section"); } catch (e) {}
 try { boardView = localStorage.getItem("traklyBoardView") || "ranking"; } catch (e) {}
 if (boardView !== "graphs") boardView = "ranking";
 let activeSection = {};
@@ -510,10 +575,19 @@ function initials(name) {
   const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
   return ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
 }
+function pendingApprovalCount() {
+  if (!session || session.role === "staff") return 0;
+  return entries.filter(e => e.status === "pending" &&
+    !(session.role === "manager" && e.staffUid === session.uid)).length;
+}
 function sectionNavHTML(items) {
+  const pending = pendingApprovalCount();
   return '<nav class="secnav" aria-label="Sections">' + items.map(it =>
     '<button type="button" data-nav="' + it[0] + '" aria-pressed="false" data-en="' +
-    esc(it[1]) + '" data-bm="' + esc(it[2]) + '">' + esc(it[1]) + "</button>").join("") + "</nav>";
+    esc(it[1]) + '" data-bm="' + esc(it[2]) + '">' + esc(it[1]) +
+    (it[0] === "reports" && pending
+      ? '<span class="nav-badge" aria-label="' + pending + ' pending">' + pending + "</span>" : "") +
+    "</button>").join("") + "</nav>";
 }
 function enhanceCards() {
   document.querySelectorAll("#dashboard .card").forEach(card => {
@@ -554,6 +628,10 @@ function applySection() {
   if (!navBtns.length) return;
   const keys = Array.from(navBtns).map(b => b.dataset.nav);
   let selected = activeSection[session.role];
+  if (urlSection && keys.includes(urlSection)) {
+    selected = urlSection; urlSection = null;
+    try { history.replaceState(null, "", location.pathname); } catch (e) {}
+  }
   if (!keys.includes(selected)) selected = keys[0];
   activeSection[session.role] = selected;
   navBtns.forEach(b => {
@@ -580,6 +658,164 @@ function setMsg(t, err) {
   el.className = "msg" + (err ? " err" : "");
 }
 function loginError(t) { $("loginMsg").textContent = t || ""; }
+
+/* ---------- Notifications (free, no server push) ----------
+   Works while the site/app is open or running in the background tab.
+   Fully-closed push would need a server/FCM sender, which free Spark
+   hosting alone does not provide. */
+function entryStamp(e) {
+  const u = e.updatedAt || e.createdAt || {};
+  if (typeof u.seconds === "number")
+    return u.seconds + "." + (u.nanoseconds || 0);
+  if (typeof u.toMillis === "function") return String(u.toMillis());
+  return String(e.status || "") + ":" + ((e.history || []).length);
+}
+function notificationEvents(prevMap, list, sess, alreadyNotified) {
+  const events = [], next = new Map();
+  list.forEach(e => {
+    const state = { status: e.status, stamp: entryStamp(e) };
+    next.set(e.id, state);
+    if (!sess) return;
+    const prev = prevMap.get(e.id);
+    const key = e.id + ":" + state.status + ":" + state.stamp;
+    if (alreadyNotified && alreadyNotified.has(key)) return;
+    if ((sess.role === "manager" || sess.role === "admin") &&
+        e.status === "pending" && e.staffUid !== sess.uid &&
+        (!prev || prev.status !== "pending")) {
+      events.push({ kind: "pending", entry: e, key, section: "reports" });
+    } else if (sess.role === "staff" && e.staffUid === sess.uid && prev &&
+        prev.status !== e.status &&
+        (e.status === "approved" || e.status === "rejected")) {
+      events.push({ kind: e.status, entry: e, key, section: "entry" });
+    }
+  });
+  return { events, next };
+}
+function entrySummary(e) {
+  const parts = [];
+  appConfig.items.forEach(i => {
+    const q = e.qtys ? e.qtys[i] : null;
+    if (typeof q === "number" && q > 0) parts.push(i + " x" + q);
+  });
+  if (e.reviewCount) parts.push("Google Review x" + e.reviewCount);
+  if (e.table && e.table !== "-") parts.push("Table " + e.table);
+  return parts.join(" · ") || "Entry submitted";
+}
+function beep() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    if (!Ctx) return;
+    const ctx = beep.ctx || (beep.ctx = new Ctx());
+    const osc = ctx.createOscillator(), gain = ctx.createGain();
+    osc.frequency.value = 880; gain.gain.value = 0.04;
+    osc.connect(gain); gain.connect(ctx.destination);
+    osc.start(); osc.stop(ctx.currentTime + 0.12);
+  } catch (e) {}
+}
+function showToast(title, body, section) {
+  const toast = $("appToast");
+  if (!toast) return;
+  $("toastTitle").textContent = title;
+  $("toastBody").textContent = body;
+  toastSection = section || null;
+  toast.hidden = false;
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => { toast.hidden = true; }, 7000);
+  if (navigator.vibrate) navigator.vibrate([80, 40, 80]);
+  if (notifyEnabled) beep();
+}
+async function browserNotify(title, body, tag, section) {
+  showToast(title, body, section);
+  if (!notifyEnabled || !("Notification" in window) ||
+      Notification.permission !== "granted") return;
+  const options = { body, tag, icon: "icon-192.png", badge: "icon-192.png",
+    vibrate: [120, 50, 120],
+    data: { url: "./?section=" + encodeURIComponent(section || "reports") } };
+  try {
+    if ("serviceWorker" in navigator) {
+      const reg = await navigator.serviceWorker.ready;
+      await reg.showNotification(title, options);
+      return;
+    }
+    throw new Error("no service worker");
+  } catch (e) {
+    try { new Notification(title, options); } catch (err) {}
+  }
+}
+function detectEntryNotifications(list) {
+  if (!entriesPrimed) {
+    seenEntryState = notificationEvents(new Map(), list, null, notifiedKeys).next;
+    entriesPrimed = true;
+    return;
+  }
+  const result = notificationEvents(seenEntryState, list, session, notifiedKeys);
+  seenEntryState = result.next;
+  result.events.forEach(ev => {
+    notifiedKeys.add(ev.key);
+    const e = ev.entry;
+    if (ev.kind === "pending") {
+      browserNotify("New pending entry",
+        (e.staffName || "Staff") + " · " + entrySummary(e),
+        "pending-" + e.id, "reports");
+    } else {
+      browserNotify("Entry " + ev.kind,
+        entrySummary(e) + (e.reason ? " · " + e.reason : ""),
+        "decision-" + e.id, "entry");
+    }
+  });
+}
+function updateNotifyButton() {
+  const btn = $("notifyBtn");
+  if (!btn) return;
+  if (!("Notification" in window)) {
+    btn.textContent = "Notifications not supported"; btn.disabled = true; return;
+  }
+  btn.disabled = false;
+  btn.textContent = Notification.permission === "denied"
+    ? "Notifications blocked"
+    : notifyEnabled && Notification.permission === "granted"
+      ? "Notifications on" : "Enable notifications";
+}
+function updatePendingTitle() {
+  const pending = pendingApprovalCount();
+  document.title = (pending ? "(" + pending + ") " : "") + "Chakz Sales Tracker";
+}
+
+/* ---------- Daily goal + streak ---------- */
+function daysInMonthISO(month) {
+  const y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+  return new Date(y, m, 0).getDate();
+}
+function dailyGoal(monthlyTarget, month) {
+  const target = Number(monthlyTarget) || 0;
+  if (target <= 0) return 0;
+  return Math.max(1, Math.ceil(target / daysInMonthISO(month)));
+}
+function streakFor(list, uid, today) {
+  const dates = new Set(list
+    .filter(e => e.staffUid === uid && e.status !== "rejected" && e.date)
+    .map(e => String(e.date)));
+  let cursor = dates.has(today) ? today : addDaysISO(today, -1);
+  if (!dates.has(cursor)) return 0;
+  let streak = 0;
+  while (dates.has(cursor)) { streak++; cursor = addDaysISO(cursor, -1); }
+  return streak;
+}
+function previousMonths(month, count) {
+  const out = [];
+  let y = Number(month.slice(0, 4)), m = Number(month.slice(5, 7));
+  for (let i = 0; i < count; i++) {
+    m--; if (m === 0) { m = 12; y--; }
+    out.push(y + "-" + String(m).padStart(2, "0"));
+  }
+  return out;
+}
+function winnersFromRows(rows) {
+  const scored = (rows || []).filter(r => (r.score || 0) > 0);
+  if (!scored.length) return [];
+  const best = Math.max(...scored.map(r => r.score || 0));
+  return scored.filter(r => (r.score || 0) === best);
+}
 function friendlyError(e) {
   const c = (e && e.code) || "";
   if (c.includes("invalid-credential") || c.includes("wrong-password") ||
@@ -596,7 +832,9 @@ function friendlyError(e) {
 }
 function applyLang() {
   document.querySelectorAll("[data-en]").forEach(el => {
+    const badge = el.querySelector(".nav-badge");
     el.textContent = lang === "bm" ? el.dataset.bm : el.dataset.en;
+    if (badge) el.appendChild(badge);
   });
   $("langBtn").textContent = lang === "bm" ? "EN" : "BM";
   document.documentElement.lang = lang === "bm" ? "ms" : "en";
@@ -630,6 +868,9 @@ async function onAuthChanged(user) {
   unsubs.forEach(u => u()); unsubs = [];
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   if (!user) {
+    entriesPrimed = false; seenEntryState = new Map();
+    winnerAggUnsubs.forEach(u => u()); winnerAggUnsubs = []; winnerAggs = {};
+    document.title = "Chakz Sales Tracker";
     if (boardAggUnsub) { boardAggUnsub(); boardAggUnsub = null; }
     session = null;
     $("appView").classList.add("hidden");
@@ -702,6 +943,8 @@ function watchOwnProfile(uid) {
 }
 
 function startListeners() {
+  entriesPrimed = false; seenEntryState = new Map();
+  updateNotifyButton();
   unsubs.forEach(u => u()); unsubs = [];
   const F = fb.F;
   unsubs.push(F.onSnapshot(F.doc(fb.db, "config", "app"), snap => {
@@ -720,6 +963,7 @@ function startListeners() {
   unsubs.push(F.onSnapshot(q, snap => {
     entries = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
+    detectEntryNotifications(entries);
     renderDashboard();
     schedulePublishLeaderboard();
   }, e => setMsg(friendlyError(e), true)));
@@ -855,7 +1099,7 @@ function computeBoardRows(month) {
       const qtys = {};
       appConfig.items.forEach(i => qtys[i] = t[i] || 0);
       return { staffUid: u.uid, staffName: u.name, role: u.role,
-        active: !!u.active, qtys,
+        active: !!u.active, streak: streakFor(entries, u.uid, todayISO()), qtys,
         tomahawk: qtys.Tomahawk || 0, striploin: qtys.Striploin || 0,
         reviews: t.reviews || 0, score: boardScore(t) };
     })
@@ -891,11 +1135,24 @@ async function publishLeaderboard() {
     }
   }
 }
+function watchWinnerAggs() {
+  winnerAggUnsubs.forEach(u => u()); winnerAggUnsubs = [];
+  if (!fb || !session || session.role !== "staff") return;
+  previousMonths(boardMonth, 3).forEach(month => {
+    winnerAggUnsubs.push(fb.F.onSnapshot(
+      fb.F.doc(fb.db, "leaderboard", month), snap => {
+        winnerAggs[month] = snap.exists() && Array.isArray(snap.data().rows)
+          ? snap.data().rows : null;
+        renderDashboard();
+      }, () => { winnerAggs[month] = null; }));
+  });
+}
 function watchBoardAgg() {
   if (!fb || !session || session.role !== "staff") return;
   if (boardAggUnsub) boardAggUnsub();
   const month = boardMonth;
   boardAgg = { month, rows: null, loaded: false };
+  watchWinnerAggs();
   boardAggUnsub = fb.F.onSnapshot(
     fb.F.doc(fb.db, "leaderboard", month), snap => {
       boardAgg = { month, loaded: true,
@@ -1003,7 +1260,10 @@ function entryCard(e, role) {
     historyHTML(e) +
     "</span></span>" + statusPill(e) + "</div>";
   if (e.photo && /^data:image\//.test(e.photo))
-    html += '<img class="thumb" alt="Google review photo proof" src="' + esc(e.photo) + '">';
+    html += '<button class="thumb-btn" type="button" data-photo-id="' + esc(e.id) +
+      '" aria-label="Open photo proof by ' + esc(e.staffName) + ' large">' +
+      '<img class="thumb" alt="Google review photo proof" src="' + esc(e.photo) + '"></button>' +
+      '<p class="mut">Tap photo to view large.</p>';
   if (role === "staff" && e.staffUid === session.uid) {
     html += '<div class="actions">' +
       '<button class="ghost" type="button" data-action="edit-entry" data-id="' + esc(e.id) + '">Edit</button>' +
@@ -1041,6 +1301,40 @@ function entryCard(e, role) {
   }
   return html;
 }
+
+function monthLabel(month) {
+  const names = ["January","February","March","April","May","June","July",
+    "August","September","October","November","December"];
+  return names[Number(month.slice(5, 7)) - 1] + " " + month.slice(0, 4);
+}
+function winnerBannerHTML() {
+  const months = previousMonths(boardMonth, 3);
+  const rowsFor = month => {
+    if (session.role === "staff") return winnerAggs[month] || null;
+    if (!users.length) return null;
+    const monthEntries = entries.filter(e =>
+      String(e.date).startsWith(month) && e.status === "approved");
+    return users.filter(u => u.role === "staff" || u.role === "manager")
+      .map(u => {
+        const t = totals(monthEntries.filter(e => e.staffUid === u.uid));
+        return { staffUid: u.uid, staffName: u.name, role: u.role,
+          score: boardScore(t) };
+      });
+  };
+  const history = months.map(month => ({
+    month, winners: winnersFromRows(rowsFor(month))
+  })).filter(x => x.winners.length);
+  if (!history.length) return "";
+  const latest = history[0];
+  const names = w => w.map(r =>
+    boardDisplayName(r.staffName, r.role, r.staffUid)).join(" & ");
+  return '<div class="winner-banner"><b>Previous month winner — ' +
+    esc(monthLabel(latest.month)) + ": " + esc(names(latest.winners)) +
+    "</b>" + (latest.winners.length > 1 ? ' <span class="pill ok">Shared win</span>' : "") +
+    '<div class="winner-history">Winner history: ' +
+    history.map(x => esc(monthLabel(x.month)) + " — " +
+      esc(names(x.winners))).join(" · ") + "</div></div>";
+}
 function leaderboardHTML() {
   // Leaderboard counts APPROVED entries only. The WhatsApp daily report
   // is different on purpose: it keeps pending + approved (daily record).
@@ -1058,7 +1352,12 @@ function leaderboardHTML() {
     (person.rank ? '<span class="rank" aria-label="Rank ' + person.rank + '">' + person.rank + "</span>" : "") +
     '<span class="avatar" aria-hidden="true">' +
     esc(initials(person.avatarName || person.name)) + '</span><span class="person-main"><b>' + esc(person.name) + "</b>" +
-    (person.sub ? '<span class="mut">' + esc(person.sub) + "</span>" : "") + "</span>" +
+    (person.sub ? '<span class="mut">' + esc(person.sub) + "</span>" : "") +
+    (person.streak ? '<span class="mut">' + person.streak + ' day streak</span>' : "") +
+    "</span>" +
+    (person.rank === 1 && (person.score || 0) > 0
+      ? '<svg class="crown" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M3 18h18l-1.6-9.2-4.7 3.7L12 5l-2.7 7.5-4.7-3.7L3 18zm0 2h18v2H3v-2z"/></svg>' +
+        '<span class="pill ok">Leading this month</span>' : "") +
     (person.own ? '<span class="pill ok">You</span>' : "") + "</div>" +
     '<div class="board-metrics">' +
     appConfig.items.map(i => metric(i, person.t[i] || 0, appConfig.targets[i] || 0)).join("") +
@@ -1078,29 +1377,38 @@ function leaderboardHTML() {
         appConfig.items.forEach(i => t[i] = (r.qtys && r.qtys[i]) ||
           (i === "Tomahawk" ? r.tomahawk : i === "Striploin" ? r.striploin : 0) || 0);
         return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
-          avatarName: r.staffName,
+          avatarName: r.staffName, score: r.score || 0,
+          streak: r.streak || (r.staffUid === session.uid
+            ? streakFor(entries, session.uid, todayISO()) : 0),
           sub: r.role === "manager" ? "" : (r.role || "staff"), t,
           rank: idx + 1, own: r.staffUid === session.uid };
       });
     } else {
       note = '<p class="mut">Leaderboard will appear after Manager/Admin opens the site. ' +
         'Your own approved progress is below.</p>';
+      const ownT = totals(monthEntries.filter(e => e.staffUid === session.uid));
       people = [{ name: session.name, sub: "Your approved total",
-        t: totals(monthEntries.filter(e => e.staffUid === session.uid)),
-        rank: null, own: true }];
+        score: boardScore(ownT),
+        streak: streakFor(entries, session.uid, todayISO()),
+        t: ownT, rank: null, own: true }];
     }
   } else {
     people = computeBoardRows(boardMonth).map((r, idx) => {
       const t = { reviews: r.reviews };
       appConfig.items.forEach(i => t[i] = r.qtys[i] || 0);
       return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
-        avatarName: r.staffName,
+        avatarName: r.staffName, score: r.score, streak: r.streak || 0,
         sub: (r.role === "manager" ? "" : r.role) +
           (r.active ? "" : (r.role === "manager" ? "inactive" : " · inactive")), t,
         rank: idx + 1, own: r.staffUid === session.uid };
     });
   }
 
+  // Competition ranking: equal scores share the same rank (and crown).
+  people.forEach(person => {
+    if (person.rank !== null)
+      person.rank = 1 + people.filter(x => (x.score || 0) > (person.score || 0)).length;
+  });
   const graphHTML = () => {
     if (!people.length)
       return '<p class="graph-empty">No staff data yet. Graphs will appear when staff accounts and approved entries exist.</p>';
@@ -1156,7 +1464,7 @@ function leaderboardHTML() {
   return '<div class="card" data-group="board"><h2>Monthly Leaderboard + Target</h2>' +
     '<p class="card-sub">Approved entries only. Target is per staff, per month.</p>' +
     '<label for="boardMonth">Month</label><input id="boardMonth" type="month" value="' +
-    esc(boardMonth) + '">' + tabs + note +
+    esc(boardMonth) + '">' + tabs + winnerBannerHTML() + note +
     (boardView === "graphs" ? graphHTML() : ranking) + "</div>";
 }
 function missingHTML() {
@@ -1880,6 +2188,33 @@ function changePasswordHTML() {
     '<button class="btn" type="button" data-action="change-my-password" style="margin-top:12px">Change password</button></div>';
 }
 
+
+function todayGoalHTML(mine) {
+  const today = todayISO(), month = today.slice(0, 7);
+  const todayEntries = mine.filter(e =>
+    e.date === today && e.status !== "rejected");
+  const t = totals(todayEntries);
+  const streak = streakFor(mine, session.uid, today);
+  const item = (label, value, monthly) => {
+    const goal = dailyGoal(monthly, month);
+    const pct = goal > 0 ? Math.min(100, Math.round(value / goal * 100)) : 100;
+    const left = Math.max(0, goal - value);
+    return '<div class="daily-item"><small>' + esc(label) + '</small><b>' +
+      value + '</b> <span class="mut">/ ' + goal + ' today</span>' +
+      '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
+      '<span class="mut">' + (goal === 0 ? "No monthly target set"
+        : left === 0 ? "Daily goal done" : left + " more to reach today's goal") +
+      "</span></div>";
+  };
+  return '<div class="card" data-group="entry"><h2>Today</h2>' +
+    '<p class="card-sub">Daily goal is your monthly target divided by days in this month. Pending + approved count.</p>' +
+    (streak ? '<span class="streak-badge">' + streak + ' day streak</span>'
+            : '<span class="streak-badge">Start your streak today</span>') +
+    '<div class="daily-grid">' +
+    appConfig.items.map(i => item(i, t[i] || 0, appConfig.targets[i])).join("") +
+    item("Google Reviews", t.reviews || 0, appConfig.targets.reviews) +
+    "</div></div>";
+}
 function staffHTML() {
   const mine = entries.filter(e => e.staffUid === session.uid);
   const editing = editingEntryId
@@ -1897,12 +2232,14 @@ function staffHTML() {
     'placeholder="Leave blank = Not entered" value="' + esc(q) + '"></div>';
   }).join("");
   const photoPreview = (pendingPhoto && /^data:image\//.test(pendingPhoto))
-    ? '<img class="thumb" alt="Photo proof preview" src="' + esc(pendingPhoto) + '">' +
+    ? '<button class="thumb-btn" type="button" data-photo-preview="1" aria-label="Open photo proof large">' +
+      '<img class="thumb" alt="Photo proof preview" src="' + esc(pendingPhoto) + '"></button>' +
       '<p class="mut">Photo saved compressed: ' + photoKB(pendingPhoto) + ' KB</p>' +
       '<div class="actions"><button class="ghost" type="button" data-action="remove-photo">Remove photo</button></div>'
     : "";
   return statsHTML(mine.filter(e => e.status !== "rejected")) +
     sectionNavHTML([["entry", "Today", "Hari ini"], ["board", "Leaderboard", "Kedudukan"]]) +
+    todayGoalHTML(mine) +
     '<div class="card" data-group="entry"><h2>' +
     (editing ? "Edit entry" : "Add today's entry") + "</h2>" +
     '<p class="mut">Blank quantity stays "Not entered". Type 0 only if it is really zero.' +
@@ -2034,6 +2371,8 @@ function renderDashboard() {
   enhanceCards();
   applySection();
   applyLang();
+  updateNotifyButton();
+  updatePendingTitle();
 }
 
 /* ---------- Photo proof: compress, store in entry doc ---------- */
@@ -2076,7 +2415,8 @@ function onPhotoChosen(ev) {
     }
     pendingPhoto = dataUrl;
     $("photoPreview").innerHTML =
-      '<img class="thumb" alt="Photo proof preview" src="' + dataUrl + '">' +
+      '<button class="thumb-btn" type="button" data-photo-preview="1" aria-label="Open photo proof large">' +
+      '<img class="thumb" alt="Photo proof preview" src="' + dataUrl + '"></button>' +
       '<p class="mut">Photo saved compressed: ' + photoKB(dataUrl) + ' KB</p>' +
       '<div class="actions"><button class="ghost" type="button" data-action="remove-photo">Remove photo</button></div>';
     setMsg("Photo proof ready (" + photoKB(dataUrl) + " KB). Save the entry to attach it.");
@@ -2099,6 +2439,82 @@ function parseQty(raw, item) {
   return { ok: true, value: n };
 }
 
+
+$("notifyBtn").addEventListener("click", async () => {
+  if (!("Notification" in window))
+    return showToast("Notifications not supported",
+      "This browser cannot show notifications.", null);
+  if (notifyEnabled && Notification.permission === "granted") {
+    notifyEnabled = false;
+    try { localStorage.setItem("traklyNotifications", "0"); } catch (e) {}
+    updateNotifyButton();
+    return showToast("Notifications off",
+      "Tap Enable notifications to turn them on again.", null);
+  }
+  let permission = Notification.permission;
+  if (permission === "default") permission = await Notification.requestPermission();
+  notifyEnabled = permission === "granted";
+  try { localStorage.setItem("traklyNotifications", notifyEnabled ? "1" : "0"); } catch (e) {}
+  updateNotifyButton();
+  if (notifyEnabled)
+    browserNotify("Notifications on",
+      session && session.role === "staff"
+        ? "You will be told when your entry is approved or rejected."
+        : "You will be told when a new pending entry arrives.",
+      "notify-on", session && session.role === "staff" ? "entry" : "reports");
+  else
+    showToast("Notifications blocked",
+      "Allow notifications for this site in browser settings, then try again.", null);
+});
+$("appToast").addEventListener("click", () => {
+  $("appToast").hidden = true;
+  if (toastSection && session) {
+    activeSection[session.role] = toastSection;
+    saveUiPref("traklySection", activeSection);
+    applySection();
+    const bar = document.querySelector(".secnav");
+    if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
+function openPhotoViewer(src, caption) {
+  if (!src) return;
+  const img = $("photoViewerImg");
+  img.src = src; img.classList.remove("zoomed");
+  $("photoCaption").textContent = caption || "Google review photo proof";
+  $("photoViewer").hidden = false;
+  $("photoCloseBtn").focus();
+}
+function closePhotoViewer() {
+  $("photoViewer").hidden = true;
+  $("photoViewerImg").removeAttribute("src");
+}
+$("photoCloseBtn").addEventListener("click", closePhotoViewer);
+$("photoZoomBtn").addEventListener("click", () =>
+  $("photoViewerImg").classList.toggle("zoomed"));
+$("photoViewerImg").addEventListener("click", () =>
+  $("photoViewerImg").classList.toggle("zoomed"));
+$("photoViewer").addEventListener("click", ev => {
+  if (ev.target === $("photoViewer") || ev.target === $("photoScroll"))
+    closePhotoViewer();
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && !$("photoViewer").hidden) closePhotoViewer();
+});
+$("dashboard").addEventListener("click", ev => {
+  const photoBtn = ev.target.closest("[data-photo-id],[data-photo-preview]");
+  if (photoBtn) {
+    if (photoBtn.dataset.photoPreview) {
+      openPhotoViewer(pendingPhoto, "Photo proof preview · tap photo to zoom");
+    } else {
+      const entry = entries.find(e => e.id === photoBtn.dataset.photoId);
+      if (entry) openPhotoViewer(entry.photo,
+        (entry.staffName || "Staff") +
+        (entry.reviewer ? " · Google review: " + entry.reviewer : "") +
+        " · " + (entry.date || "") + " · Tap photo to zoom");
+    }
+    return;
+  }
+});
 $("dashboard").addEventListener("click", ev => {
   const toggle = ev.target.closest(".card-toggle");
   if (toggle) {
