@@ -2,7 +2,7 @@
 /* App shell cache. index.html and firebase-config.js are NETWORK-FIRST so
    a new deploy/config is never stuck behind a stale cache; only static
    icons are cache-first; manifest is network-first so icon updates reach installed apps. Sales data is in Firestore, never cached. */
-const CACHE = "chakz-tracker-shell-v3";
+const CACHE = "chakz-tracker-shell-v4";
 const SHELL = ["./manifest.json", "./icon.svg", "./icon-192.png", "./icon-512.png", "./icon-maskable-512.png"];
 
 self.addEventListener("install", event => {
