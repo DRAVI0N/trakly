@@ -1,6 +1,6 @@
 {
   "background_color": "#FFFFFF",
-  "description": "Daily sales record for Chakz Ayer 8 staff, manager and admin.",
+  "description": "Rekod jualan harian untuk kakitangan, pengurus dan pentadbir Chakz Ayer 8.",
   "display": "standalone",
   "icons": [
     {
@@ -28,9 +28,10 @@
       "purpose": "any"
     }
   ],
-  "name": "Chakz Sales Tracker",
+  "name": "Chakz Penjejak Jualan",
   "scope": "./",
-  "short_name": "Chakz Tracker",
+  "short_name": "Chakz Jualan",
   "start_url": "./index.html",
-  "theme_color": "#EEF4DA"
+  "theme_color": "#EEF4DA",
+  "lang": "ms"
 }
