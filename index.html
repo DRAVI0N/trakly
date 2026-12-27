@@ -199,6 +199,64 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
   *,*::before,*::after{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
 }
+
+/* Flawless structure: section navigation + minimizable cards */
+.secnav{position:sticky;top:8px;z-index:20;display:flex;gap:8px;overflow-x:auto;
+  padding:8px;margin-top:14px;background:var(--card);border:1px solid var(--line);
+  border-radius:999px;box-shadow:var(--shadow);scrollbar-width:none}
+.secnav::-webkit-scrollbar{display:none}
+.secnav button{flex:0 0 auto;min-height:48px;border:0;border-radius:999px;padding:10px 18px;
+  background:transparent;color:var(--mut);font-weight:900;font-size:14px;white-space:nowrap;
+  transition:transform .12s ease,background .12s ease,color .12s ease}
+.secnav button:active{transform:scale(.97)}
+.secnav button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  color:var(--on-accent);box-shadow:0 6px 16px var(--ring)}
+.card[data-group].group-hidden{display:none}
+.card h2{display:flex;align-items:center;gap:10px;min-height:48px;margin-bottom:4px}
+.card h2 .card-title{flex:1;min-width:0}
+.card-toggle{flex:0 0 48px;width:48px;height:48px;border:1.5px solid var(--line);
+  border-radius:50%;background:var(--ghost);color:var(--accent-strong);
+  display:grid;place-items:center;transition:transform .12s ease,border-color .12s ease}
+.card-toggle:hover{border-color:var(--accent)}
+.card-toggle:active{transform:scale(.94)}
+.card-toggle .chev{width:11px;height:11px;border-right:3px solid currentColor;
+  border-bottom:3px solid currentColor;transform:rotate(45deg) translate(-1px,-1px);
+  transition:transform .25s ease;border-radius:2px}
+.card.collapsed .card-toggle .chev{transform:rotate(-45deg) translate(-1px,1px)}
+.card-body{display:grid;grid-template-rows:1fr;transition:grid-template-rows .28s ease}
+.card-body-inner{overflow:hidden;min-height:0}
+.card.collapsed .card-body{grid-template-rows:0fr}
+.card.collapsed{padding-bottom:12px}
+.card-sub{color:var(--mut);font-size:13px;line-height:1.5;margin:2px 0 6px}
+.person{display:flex;align-items:center;gap:12px;padding:12px 2px;border-top:1px solid var(--line);flex-wrap:wrap}
+.person:first-of-type{border-top:0}
+.avatar{flex:0 0 46px;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+  background:linear-gradient(145deg,var(--tint),var(--hero-2));color:var(--accent-strong);
+  border:1.5px solid var(--line);font-weight:900;font-size:16px}
+.person-main{flex:1;min-width:130px}
+.person-main b{font-size:15px}
+.person-main .mut{display:block}
+.chips{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0 2px}
+.chip{border:1.5px solid var(--line);background:var(--field);color:var(--ink);
+  border-radius:999px;padding:8px 14px;font-weight:850;font-size:13px}
+.board-row{padding:14px 2px;border-top:1px solid var(--line);border-radius:20px}
+.board-row.own{background:var(--tint);border:1px solid var(--line);padding:14px 12px;margin-top:8px}
+.rank{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
+  background:var(--field);border:1.5px solid var(--line);color:var(--accent-strong);
+  font-weight:900;font-size:14px}
+.board-row.own .rank{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);border-color:transparent}
+.board-row:first-of-type{border-top:0}
+.board-head{display:flex;align-items:center;gap:12px;margin-bottom:10px}
+.board-metrics{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.metric{background:var(--field);border:1px solid var(--line);border-radius:18px;padding:10px 12px;min-width:0}
+.metric small{display:block;color:var(--mut);font-size:10px;font-weight:900;
+  text-transform:uppercase;letter-spacing:.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.metric b{font-size:19px;font-variant-numeric:tabular-nums}
+.metric .mut{font-size:12px}
+.stats{margin-top:12px}
+.stat{padding:12px 14px 11px;border-radius:22px}
+.stat b{font-size:28px}
+@media(max-width:520px){.stat b{font-size:24px}.board-metrics{gap:7px}.metric{padding:9px 10px}}
 </style>
 </head>
 <body>
@@ -306,6 +364,75 @@ let reportDate = todayISO();
 let boardMonth = todayISO().slice(0, 7);
 let unsubs = [];
 let profileUnsub = null;
+let boardAgg = { month: null, rows: null, loaded: false };
+let boardAggUnsub = null;
+let publishTimer = null;
+let publishedHashes = {};
+let boardPublishWarned = false;
+let activeSection = {};
+let collapsedCards = {};
+try { activeSection = JSON.parse(localStorage.getItem("traklySection") || "{}"); } catch (e) { activeSection = {}; }
+try { collapsedCards = JSON.parse(localStorage.getItem("traklyCollapsed") || "{}"); } catch (e) { collapsedCards = {}; }
+function saveUiPref(key, value) { try { localStorage.setItem(key, JSON.stringify(value)); } catch (e) {} }
+function initials(name) {
+  const parts = String(name || "?").trim().split(/\s+/).filter(Boolean);
+  return ((parts[0] || "?")[0] + (parts[1] ? parts[1][0] : "")).toUpperCase();
+}
+function sectionNavHTML(items) {
+  return '<nav class="secnav" aria-label="Sections">' + items.map(it =>
+    '<button type="button" data-nav="' + it[0] + '" aria-pressed="false" data-en="' +
+    esc(it[1]) + '" data-bm="' + esc(it[2]) + '">' + esc(it[1]) + "</button>").join("") + "</nav>";
+}
+function enhanceCards() {
+  document.querySelectorAll("#dashboard .card").forEach(card => {
+    const h2 = card.querySelector(":scope > h2");
+    if (!h2 || card.querySelector(":scope > .card-body")) return;
+    const title = h2.textContent.trim();
+    const key = title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    card.dataset.cardKey = key;
+    const body = document.createElement("div"); body.className = "card-body";
+    const inner = document.createElement("div"); inner.className = "card-body-inner";
+    while (h2.nextSibling) inner.appendChild(h2.nextSibling);
+    body.appendChild(inner); card.appendChild(body);
+    h2.innerHTML = '<span class="card-title">' + esc(title) + "</span>";
+    const btn = document.createElement("button");
+    btn.type = "button"; btn.className = "card-toggle";
+    btn.innerHTML = '<span class="chev" aria-hidden="true"></span>';
+    h2.appendChild(btn);
+    const isCollapsed = key in collapsedCards ? !!collapsedCards[key]
+      : (key === "change-my-password" || key === "export");
+    setCardCollapsed(card, isCollapsed);
+  });
+}
+function setCardCollapsed(card, collapsed) {
+  card.classList.toggle("collapsed", collapsed);
+  const btn = card.querySelector(".card-toggle");
+  const title = card.querySelector(".card-title");
+  if (btn) {
+    btn.setAttribute("aria-expanded", String(!collapsed));
+    btn.setAttribute("aria-label", (collapsed ? "Expand " : "Minimize ") +
+      (title ? title.textContent : "card"));
+  }
+  const body = card.querySelector(".card-body");
+  if (body) { if (collapsed) body.setAttribute("inert", ""); else body.removeAttribute("inert"); }
+}
+function applySection() {
+  if (!session) return;
+  const navBtns = document.querySelectorAll("#dashboard [data-nav]");
+  if (!navBtns.length) return;
+  const keys = Array.from(navBtns).map(b => b.dataset.nav);
+  let selected = activeSection[session.role];
+  if (!keys.includes(selected)) selected = keys[0];
+  activeSection[session.role] = selected;
+  navBtns.forEach(b => {
+    const on = b.dataset.nav === selected;
+    b.classList.toggle("on", on);
+    b.setAttribute("aria-pressed", String(on));
+  });
+  document.querySelectorAll("#dashboard .card[data-group]").forEach(card => {
+    card.classList.toggle("group-hidden", card.dataset.group !== selected);
+  });
+}
 
 function todayISO() {
   const d = new Date();
@@ -371,6 +498,7 @@ async function onAuthChanged(user) {
   unsubs.forEach(u => u()); unsubs = [];
   if (profileUnsub) { profileUnsub(); profileUnsub = null; }
   if (!user) {
+    if (boardAggUnsub) { boardAggUnsub(); boardAggUnsub = null; }
     session = null;
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
@@ -461,6 +589,7 @@ function startListeners() {
     entries = snap.docs.map(d => ({ id: d.id, ...d.data() }))
       .sort((a, b) => String(b.date).localeCompare(String(a.date)));
     renderDashboard();
+    schedulePublishLeaderboard();
   }, e => setMsg(friendlyError(e), true)));
 
   if (session.role !== "staff") {
@@ -468,9 +597,11 @@ function startListeners() {
       users = snap.docs.map(d => ({ uid: d.id, ...d.data() }))
         .sort((a, b) => String(a.name).localeCompare(String(b.name)));
       renderDashboard();
+      schedulePublishLeaderboard();
     }, e => setMsg(friendlyError(e), true)));
   } else {
     users = [];
+    watchBoardAgg();
   }
 }
 
@@ -540,6 +671,74 @@ $("logoutBtn").addEventListener("click", async () => {
   if (fb) await fb.A.signOut(fb.auth);
 });
 
+/* ---------- Leaderboard aggregate (privacy-safe) ----------
+   Staff cannot read other staff entries. Manager/Admin publish a monthly
+   totals-only doc leaderboard/{YYYY-MM}; staff read only that aggregate. */
+function boardScore(t) {
+  return appConfig.items.reduce((a, i) => a + (t[i] || 0), 0) + (t.reviews || 0);
+}
+function computeBoardRows(month) {
+  const monthEntries = entries.filter(e =>
+    String(e.date).startsWith(month) && e.status === "approved");
+  return users.filter(u => u.role === "staff" || u.role === "manager")
+    .map(u => {
+      const t = totals(monthEntries.filter(e => e.staffUid === u.uid));
+      const qtys = {};
+      appConfig.items.forEach(i => qtys[i] = t[i] || 0);
+      return { staffUid: u.uid, staffName: u.name, role: u.role,
+        active: !!u.active, qtys,
+        tomahawk: qtys.Tomahawk || 0, striploin: qtys.Striploin || 0,
+        reviews: t.reviews || 0, score: boardScore(t) };
+    })
+    .sort((a, b) => b.score - a.score ||
+      String(a.staffName).localeCompare(String(b.staffName)));
+}
+function schedulePublishLeaderboard() {
+  if (!session || session.role === "staff" || !fb) return;
+  clearTimeout(publishTimer);
+  publishTimer = setTimeout(publishLeaderboard, 600);
+}
+async function publishLeaderboard() {
+  if (!session || session.role === "staff" || !fb || !users.length) return;
+  const months = new Set([todayISO().slice(0, 7), boardMonth]);
+  entries.forEach(e => {
+    const m = String(e.date || "").slice(0, 7);
+    if (/^\d{4}-\d{2}$/.test(m)) months.add(m);
+  });
+  for (const month of months) {
+    const rows = computeBoardRows(month);
+    const hash = JSON.stringify(rows);
+    if (publishedHashes[month] === hash) continue;
+    try {
+      await fb.F.setDoc(fb.F.doc(fb.db, "leaderboard", month), {
+        month, rows, updatedAt: fb.F.serverTimestamp()
+      });
+      publishedHashes[month] = hash;
+    } catch (e) {
+      if (!boardPublishWarned) {
+        boardPublishWarned = true;
+        setMsg("Leaderboard for staff could not be published. Publish the updated Firestore rules first.", true);
+      }
+    }
+  }
+}
+function watchBoardAgg() {
+  if (!fb || !session || session.role !== "staff") return;
+  if (boardAggUnsub) boardAggUnsub();
+  const month = boardMonth;
+  boardAgg = { month, rows: null, loaded: false };
+  boardAggUnsub = fb.F.onSnapshot(
+    fb.F.doc(fb.db, "leaderboard", month), snap => {
+      boardAgg = { month, loaded: true,
+        rows: snap.exists() && Array.isArray(snap.data().rows)
+          ? snap.data().rows : null };
+      renderDashboard();
+    }, () => {
+      boardAgg = { month, rows: null, loaded: true };
+      renderDashboard();
+    });
+}
+
 /* ---------- Rendering ---------- */
 function fmtQty(v) { return (v === null || v === undefined) ? "Not entered" : String(v); }
 function statusPill(e) {
@@ -597,48 +796,74 @@ function leaderboardHTML() {
   // is different on purpose: it keeps pending + approved (daily record).
   const monthEntries = entries.filter(e =>
     String(e.date).startsWith(boardMonth) && e.status === "approved");
-  const head = "<tr><th>Staff</th>" +
-    appConfig.items.map(i => "<th>" + esc(i) + "</th>").join("") +
-    "<th>Reviews</th></tr>";
-  const cell = (v, target) => {
+  const metric = (label, v, target) => {
     const pct = target > 0 ? Math.min(100, Math.round(v / target * 100)) : 0;
-    return "<td><b>" + v + "</b> / " + target +
+    return '<div class="metric"><small>' + esc(label) + "</small><b>" + v +
+      '</b> <span class="mut">/ ' + target + '</span>' +
       '<div class="bar"><i style="width:' + pct + '%"></i></div>' +
-      '<span class="mut">' + pct + "%</span></td>";
+      '<span class="mut">' + pct + "%</span></div>";
   };
+  const boardRow = (name, sub, t, rank, own) =>
+    '<div class="board-row' + (own ? " own" : "") + '"><div class="board-head">' +
+    (rank ? '<span class="rank" aria-label="Rank ' + rank + '">' + rank + "</span>" : "") +
+    '<span class="avatar" aria-hidden="true">' +
+    esc(initials(name)) + '</span><span class="person-main"><b>' + esc(name) + "</b>" +
+    (sub ? '<span class="mut">' + esc(sub) + "</span>" : "") + "</span>" +
+    (own ? '<span class="pill ok">You</span>' : "") + "</div>" +
+    '<div class="board-metrics">' +
+    appConfig.items.map(i => metric(i, t[i], appConfig.targets[i] || 0)).join("") +
+    metric("Reviews", t.reviews, appConfig.targets.reviews || 0) + "</div></div>";
   let rows;
   if (session.role === "staff") {
-    const t = totals(monthEntries.filter(e => e.staffUid === session.uid));
-    rows = "<tr><td><b>" + esc(session.name) + "</b></td>" +
-      appConfig.items.map(i => cell(t[i], appConfig.targets[i] || 0)).join("") +
-      cell(t.reviews, appConfig.targets.reviews || 0) + "</tr>";
+    if (boardAgg.month === boardMonth && boardAgg.rows && boardAgg.rows.length) {
+      const sorted = [...boardAgg.rows].sort((a, b) =>
+        (b.score || 0) - (a.score || 0) ||
+        String(a.staffName).localeCompare(String(b.staffName)));
+      rows = sorted.map((r, idx) => {
+        const t = { reviews: r.reviews || 0 };
+        appConfig.items.forEach(i => t[i] = (r.qtys && r.qtys[i]) ||
+          (i === "Tomahawk" ? r.tomahawk : i === "Striploin" ? r.striploin : 0) || 0);
+        return boardRow(r.staffName, r.role || "staff", t, idx + 1,
+          r.staffUid === session.uid);
+      }).join("");
+    } else {
+      const t = totals(monthEntries.filter(e => e.staffUid === session.uid));
+      rows = '<p class="mut">Leaderboard will appear after Manager/Admin opens the site. ' +
+        'Your own approved progress is below.</p>' +
+        boardRow(session.name, "Your approved total", t, null, true);
+    }
   } else {
-    const staffUsers = users.filter(u => u.role === "staff" || u.role === "manager");
-    rows = staffUsers.map(u => {
-      const t = totals(monthEntries.filter(e => e.staffUid === u.uid));
-      return "<tr><td><b>" + esc(u.name) + "</b>" +
-        (u.active ? "" : '<br><span class="mut">inactive</span>') + "</td>" +
-        appConfig.items.map(i => cell(t[i], appConfig.targets[i] || 0)).join("") +
-        cell(t.reviews, appConfig.targets.reviews || 0) + "</tr>";
-    }).join("") || '<tr><td class="mut">No staff accounts yet.</td></tr>';
+    const ranked = computeBoardRows(boardMonth);
+    rows = ranked.map((r, idx) => {
+      const t = { reviews: r.reviews };
+      appConfig.items.forEach(i => t[i] = r.qtys[i] || 0);
+      return boardRow(r.staffName,
+        r.role + (r.active ? "" : " · inactive"), t, idx + 1,
+        r.staffUid === session.uid);
+    }).join("") || '<p class="mut">No staff accounts yet.</p>';
   }
-  return '<div class="card"><h2>Monthly Leaderboard + Target</h2>' +
+  return '<div class="card" data-group="board"><h2>Monthly Leaderboard + Target</h2>' +
+    '<p class="card-sub">Approved entries only. Target is per staff, per month.</p>' +
     '<label for="boardMonth">Month</label><input id="boardMonth" type="month" value="' +
-    esc(boardMonth) + '">' +
-    '<div style="overflow-x:auto"><table>' + head + rows + "</table></div>" +
-    '<p class="mut">Approved entries only — pending and rejected entries are not counted here. Target is per staff, per month.</p></div>';
+    esc(boardMonth) + '">' + rows + "</div>";
 }
 function missingHTML() {
   const submitted = new Set(entries
     .filter(e => e.date === reportDate && e.status !== "rejected")
     .map(e => e.staffUid));
-  const rows = users.filter(u => u.active && u.role !== "admin").map(u =>
-    '<div class="row"><span><b>' + esc(u.name) + "</b></span>" +
+  const activeUsers = users.filter(u => u.active && u.role !== "admin");
+  const doneCount = activeUsers.filter(u => submitted.has(u.uid)).length;
+  const rows = activeUsers.map(u =>
+    '<div class="person"><span class="avatar" aria-hidden="true">' + esc(initials(u.name)) +
+    '</span><span class="person-main"><b>' + esc(u.name) + '</b><span class="mut">' +
+    esc(u.role) + "</span></span>" +
     (submitted.has(u.uid)
       ? '<span class="pill ok">Submitted</span>'
       : '<span class="pill bad">Not submitted</span>') +
     "</div>").join("") || '<p class="mut">No staff accounts yet.</p>';
-  return '<div class="card"><h2>Missing Entry List</h2>' +
+  return '<div class="card" data-group="reports"><h2>Missing Entry List</h2>' +
+    '<p class="card-sub">' + doneCount + " of " + activeUsers.length +
+    ' submitted for this date.</p>' +
     '<label for="reportDate">Date</label><input id="reportDate" type="date" value="' +
     esc(reportDate) + '">' + rows + "</div>";
 }
@@ -671,16 +896,18 @@ function reportText(date) {
   return out.trim();
 }
 function whatsappHTML() {
-  return '<div class="card"><h2>WhatsApp Daily Report</h2>' +
+  return '<div class="card" data-group="reports"><h2>WhatsApp Daily Report</h2>' +
+    '<p class="card-sub">Copy and paste into the WhatsApp group.</p>' +
     "<pre>" + esc(reportText(reportDate)) + "</pre>" +
     '<button class="btn green" type="button" data-action="copy-report">Copy WhatsApp Report</button></div>';
 }
 function csvHTML() {
-  return '<div class="card"><h2>Export</h2><p class="mut">Download all entries as CSV (opens in Excel).</p>' +
+  return '<div class="card" data-group="reports"><h2>Export</h2><p class="mut">Download all entries as CSV (opens in Excel).</p>' +
     '<button class="btn" type="button" data-action="export-csv">Export CSV</button></div>';
 }
 function changePasswordHTML() {
-  return '<div class="card"><h2>Change my password</h2>' +
+  return '<div class="card" data-group="security"><h2>Change my password</h2>' +
+    '<p class="card-sub">Only you can change your own password.</p>' +
     '<label for="myOldPass">Current password</label>' +
     '<input id="myOldPass" type="password" autocomplete="current-password">' +
     '<label for="myNewPass">New password</label>' +
@@ -697,7 +924,8 @@ function staffHTML() {
     '<input id="qty-' + esc(i) + '" type="number" min="0" step="1" inputmode="numeric" ' +
     'placeholder="Leave blank = Not entered"></div>').join("");
   return statsHTML(mine.filter(e => e.status !== "rejected")) +
-    '<div class="card"><h2>Add today\'s entry</h2>' +
+    sectionNavHTML([["entry", "Today", "Hari ini"], ["board", "Leaderboard", "Kedudukan"]]) +
+    '<div class="card" data-group="entry"><h2>Add today\'s entry</h2>' +
     '<p class="mut">Blank quantity stays "Not entered". Type 0 only if it is really zero.</p>' +
     '<label for="entryDate">Date</label><input id="entryDate" type="date" value="' + todayISO() + '">' +
     '<div class="two">' + qtyFields + "</div>" +
@@ -710,22 +938,25 @@ function staffHTML() {
     '<input id="entryPhoto" type="file" accept="image/*">' +
     '<div id="photoPreview"></div>' +
     '<button class="btn" type="button" data-action="add-entry" style="margin-top:14px">Save entry</button></div>' +
-    '<div class="card"><h2>My entries</h2>' +
+    '<div class="card" data-group="entry"><h2>My entries</h2>' +
     (mine.length ? mine.map(e => entryCard(e, "staff")).join("")
                  : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML();
 }
 function managerHTML() {
   return statsHTML(entries.filter(e => e.status !== "rejected")) +
+    sectionNavHTML([["reports", "Reports", "Laporan"], ["board", "Leaderboard", "Kedudukan"],
+      ["security", "Security", "Keselamatan"]]) +
     missingHTML() + whatsappHTML() +
-    '<div class="card"><h2>All staff entries</h2>' +
+    '<div class="card" data-group="reports"><h2>All staff entries</h2>' +
     (entries.length ? entries.map(e => entryCard(e, "manager")).join("")
                     : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
 }
 function adminHTML() {
   const staffRows = users.filter(u => u.role !== "admin").map(u =>
-    '<div class="row"><span><b>' + esc(u.name) + '</b><br><span class="mut">' +
+    '<div class="person"><span class="avatar" aria-hidden="true">' + esc(initials(u.name)) +
+    '</span><span class="person-main"><b>' + esc(u.name) + '</b><span class="mut">' +
     esc(u.role) + " &middot; username: " + esc(u.username || "-") + "</span></span>" +
     (u.active ? '<span class="pill ok">Active</span>'
               : '<span class="pill bad">Inactive</span>') +
@@ -736,30 +967,40 @@ function adminHTML() {
     '<div><label for="target-' + esc(i) + '">' + esc(i) + ' monthly target</label>' +
     '<input id="target-' + esc(i) + '" type="number" min="0" step="1" value="' +
     (appConfig.targets[i] || 0) + '"></div>').join("");
+  const accountCount = users.filter(u => u.role !== "admin").length;
   return statsHTML(entries.filter(e => e.status !== "rejected")) +
-    '<div class="card"><h2>Staff and Manager accounts</h2>' + staffRows +
-    '<h2 style="margin-top:22px">Create account</h2>' +
-    '<label for="newName">Full name</label><input id="newName" type="text" placeholder="Example: Aisyah">' +
-    '<label for="newUsername">Username (for login)</label>' +
-    '<input id="newUsername" type="text" placeholder="Example: aisyah">' +
-    '<label for="newRole">Role</label><select id="newRole">' +
-    '<option value="staff">Staff</option><option value="manager">Manager</option></select>' +
-    '<label for="newPass">Temporary password</label>' +
-    '<input id="newPass" type="password" autocomplete="new-password" placeholder="Minimum 6 characters">' +
+    sectionNavHTML([["accounts", "Accounts", "Akaun"], ["menu", "Menu & Targets", "Menu & Sasaran"],
+      ["reports", "Reports", "Laporan"], ["board", "Leaderboard", "Kedudukan"],
+      ["security", "Security", "Keselamatan"]]) +
+    '<div class="card" data-group="accounts"><h2>Staff and Manager accounts</h2>' +
+    '<p class="card-sub">' + accountCount + ' account(s). Deactivated staff cannot log in.</p>' +
+    staffRows + "</div>" +
+    '<div class="card" data-group="accounts"><h2>Create account</h2>' +
+    '<p class="card-sub">Staff do not sign up themselves. You create their login here.</p>' +
+    '<div class="two"><div><label for="newName">Full name</label>' +
+    '<input id="newName" type="text" placeholder="Example: Aisyah"></div>' +
+    '<div><label for="newUsername">Username (for login)</label>' +
+    '<input id="newUsername" type="text" placeholder="Example: aisyah"></div></div>' +
+    '<div class="two"><div><label for="newRole">Role</label><select id="newRole">' +
+    '<option value="staff">Staff</option><option value="manager">Manager</option></select></div>' +
+    '<div><label for="newPass">Temporary password</label>' +
+    '<input id="newPass" type="password" autocomplete="new-password" placeholder="Minimum 6 characters"></div></div>' +
     '<p class="mut">Give this password to the staff member. Staff cannot change their own password. Admin cannot change another person\'s password in this free version.</p>' +
     '<button class="btn" type="button" data-action="create-account" style="margin-top:12px">Create account</button></div>' +
-    '<div class="card"><h2>Menu items</h2><p class="mut">Current: ' +
-    appConfig.items.map(esc).join(", ") +
-    '. A new item appears in the staff entry form straight away.</p>' +
+    '<div class="card" data-group="menu"><h2>Menu items</h2>' +
+    '<p class="card-sub">A new item appears in the staff entry form straight away.</p>' +
+    '<div class="chips">' + appConfig.items.map(i =>
+      '<span class="chip">' + esc(i) + "</span>").join("") + "</div>" +
     '<label for="newItem">New menu item</label><input id="newItem" type="text" placeholder="Example: Ribeye">' +
     '<button class="btn" type="button" data-action="add-item" style="margin-top:12px">Add menu item</button></div>' +
-    '<div class="card"><h2>Monthly targets (per staff)</h2><div class="two">' + targetFields +
+    '<div class="card" data-group="menu"><h2>Monthly targets (per staff)</h2>' +
+    '<p class="card-sub">Leaderboard progress is measured against these targets.</p><div class="two">' + targetFields +
     '<div><label for="target-reviews">Google Reviews monthly target</label>' +
     '<input id="target-reviews" type="number" min="0" step="1" value="' +
     (appConfig.targets.reviews || 0) + '"></div></div>' +
     '<button class="btn" type="button" data-action="save-targets" style="margin-top:12px">Save targets</button></div>' +
     missingHTML() + whatsappHTML() +
-    '<div class="card"><h2>All entries (Admin can delete)</h2>' +
+    '<div class="card" data-group="reports"><h2>All entries (Admin can delete)</h2>' +
     (entries.length ? entries.map(e => entryCard(e, "admin")).join("")
                     : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
@@ -774,10 +1015,15 @@ function renderDashboard() {
   });
   const bm = $("boardMonth");
   if (bm) bm.addEventListener("change", () => {
-    boardMonth = bm.value || todayISO().slice(0, 7); renderDashboard();
+    boardMonth = bm.value || todayISO().slice(0, 7);
+    if (session.role === "staff") watchBoardAgg();
+    else schedulePublishLeaderboard();
+    renderDashboard();
   });
   const photo = $("entryPhoto");
   if (photo) photo.addEventListener("change", onPhotoChosen);
+  enhanceCards();
+  applySection();
   applyLang();
 }
 
@@ -828,6 +1074,25 @@ function parseQty(raw, item) {
   return { ok: true, value: n };
 }
 
+$("dashboard").addEventListener("click", ev => {
+  const toggle = ev.target.closest(".card-toggle");
+  if (toggle) {
+    const card = toggle.closest(".card");
+    const nowCollapsed = !card.classList.contains("collapsed");
+    setCardCollapsed(card, nowCollapsed);
+    collapsedCards[card.dataset.cardKey] = nowCollapsed;
+    saveUiPref("traklyCollapsed", collapsedCards);
+    return;
+  }
+  const nav = ev.target.closest("[data-nav]");
+  if (nav && session) {
+    activeSection[session.role] = nav.dataset.nav;
+    saveUiPref("traklySection", activeSection);
+    applySection();
+    const bar = document.querySelector(".secnav");
+    if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+});
 $("dashboard").addEventListener("click", async ev => {
   const btn = ev.target.closest("[data-action]");
   if (!btn || !session || !fb) return;
@@ -891,12 +1156,14 @@ $("dashboard").addEventListener("click", async ev => {
         updatedAt: F.serverTimestamp()
       });
       setMsg("Entry " + status + ".");
+      schedulePublishLeaderboard();
     }
 
     if (action === "delete") {
       if (!confirm("Delete this entry? This cannot be undone.")) return;
       await F.deleteDoc(F.doc(fb.db, "entries", btn.dataset.id));
       setMsg("Entry deleted.");
+      schedulePublishLeaderboard();
     }
 
     if (action === "create-account") {
