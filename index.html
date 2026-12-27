@@ -3,71 +3,208 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#EEF4DA">
+<meta name="theme-color" content="#F0F5DE">
+<script>
+(function(){try{var p=localStorage.getItem("traklyTheme")||"system";
+var dark=window.matchMedia("(prefers-color-scheme: dark)").matches;
+document.documentElement.dataset.themePref=p;
+document.documentElement.dataset.theme=(p==="system"?(dark?"dark":"light"):p);
+}catch(e){document.documentElement.dataset.theme="light";}})();
+</script>
+
 <title>Chakz Sales Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
 <style>
-:root{--red:#86B800;--red-dark:#4D6B00;--green:#5E8F00;--cream:#F0F5DE;--ink:#172006;--mut:#5C6B45;--card:#E4EEC8;--line:#D2E0AC;--amber-bg:#FFF3C4;--amber:#7A5A00;--ok-bg:#D9EFA8;--ok:#3F6212;--bad-bg:#FEE2E2;--bad:#991B1B;--field:#F8FBEE;--ghost:#FBFDF4;--on-accent:#142000}
-@media (prefers-color-scheme:dark){:root{--red:#ABFF19;--green:#ABFF19;--cream:#10150A;--ink:#F2F7E2;--mut:#B7C49A;--card:#1D2612;--line:#33431E;--amber-bg:#3A3205;--amber:#FDE68A;--ok-bg:#263A08;--ok:#D9F99D;--bad-bg:#450A0A;--bad:#FCA5A5;--field:#151D0D;--ghost:#232F16;--on-accent:#142000}}
-*{box-sizing:border-box;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}
-body{margin:0;background:var(--cream);color:var(--ink)}
-.wrap{max-width:760px;margin:0 auto;padding:16px 14px 48px}
-header{display:flex;align-items:center;gap:12px;padding:6px 2px 12px}
-.logo{width:56px;height:56px;flex:0 0 56px;border-radius:50%;background:#DDE9B8;color:#3F6212;border:2px solid var(--line);display:grid;place-items:center;font-weight:900;font-size:13px;letter-spacing:.5px}
-h1{font-size:22px;margin:0;line-height:1.15}.sub{color:var(--mut);font-size:13px;margin-top:3px}
+/* Trakly premium theme — MiraHz light-green identity, Light/Dark/AMOLED.
+   Semantic tokens only; every surface below reads from these variables. */
+:root{
+  --bg:#F0F5DE; --card:#FFFFFF; --tint:#E4EEC8; --field:#F8FBEE; --ghost:#FBFDF4;
+  --ink:#172006; --mut:#4C5C36; --line:#D2E0AC;
+  --accent:#86B800; --accent-2:#9BD400; --accent-strong:#4D6B00; --on-accent:#142000;
+  --hero-1:#EAF4CB; --hero-2:#C9E48A; --hero-ink:#172006; --hero-sub:#3E4F27;
+  --amber-bg:#FFF0B8; --amber:#6B4E00; --ok-bg:#DFF2B8; --ok:#35540E;
+  --bad-bg:#FDE3E3; --bad:#8F1D1D;
+  --shadow:0 1px 2px rgba(62,84,20,.06),0 10px 30px rgba(90,110,40,.13);
+  --shadow-lg:0 2px 4px rgba(62,84,20,.07),0 18px 44px rgba(90,110,40,.18);
+  --ring:rgba(134,184,0,.30); --meta:#F0F5DE;
+  --red:var(--accent); --green:var(--accent-strong); --cream:var(--bg);
+}
+html[data-theme="dark"]{
+  --bg:#10150A; --card:#1D2612; --tint:#263417; --field:#151D0D; --ghost:#232F16;
+  --ink:#F2F7E2; --mut:#C0CFA4; --line:#3A4D22;
+  --accent:#ABFF19; --accent-2:#8FE000; --accent-strong:#ABFF19; --on-accent:#142000;
+  --hero-1:#243613; --hero-2:#3D5E15; --hero-ink:#F7FBEA; --hero-sub:#DCE9BE;
+  --amber-bg:#3A3205; --amber:#FDE68A; --ok-bg:#263A08; --ok:#D9F99D;
+  --bad-bg:#450A0A; --bad:#FCA5A5;
+  --shadow:0 1px 2px rgba(0,0,0,.35),0 10px 30px rgba(0,0,0,.35);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.4),0 18px 44px rgba(0,0,0,.45);
+  --ring:rgba(171,255,25,.32); --meta:#10150A;
+}
+html[data-theme="amoled"]{
+  --bg:#000000; --card:#0B1006; --tint:#131D09; --field:#070B04; --ghost:#101709;
+  --ink:#F2F7E2; --mut:#B9C99B; --line:#2C3D1A;
+  --accent:#ABFF19; --accent-2:#8FE000; --accent-strong:#ABFF19; --on-accent:#142000;
+  --hero-1:#060A03; --hero-2:#1A2C0C; --hero-ink:#F7FBEA; --hero-sub:#CFE0AC;
+  --amber-bg:#2E2703; --amber:#FDE68A; --ok-bg:#1C2E06; --ok:#D9F99D;
+  --bad-bg:#380808; --bad:#FCA5A5;
+  --shadow:0 0 0 1px rgba(171,255,25,.04),0 10px 30px rgba(0,0,0,.6);
+  --shadow-lg:0 0 0 1px rgba(171,255,25,.05),0 18px 44px rgba(0,0,0,.7);
+  --ring:rgba(171,255,25,.35); --meta:#000000;
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html{scroll-behavior:smooth}
+body{margin:0;background:var(--bg);color:var(--ink);
+  font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased}
+::selection{background:var(--accent);color:var(--on-accent)}
+.wrap{max-width:780px;margin:0 auto;padding:16px 14px calc(52px + env(safe-area-inset-bottom))}
+
+/* Gradient hero header */
+header.hero{position:relative;overflow:hidden;display:flex;align-items:center;gap:14px;
+  padding:20px 18px;border-radius:32px;border:1px solid var(--line);
+  background:linear-gradient(135deg,var(--hero-1),var(--hero-2));
+  color:var(--hero-ink);box-shadow:var(--shadow-lg)}
+header.hero::before,header.hero::after{content:"";position:absolute;border-radius:50%;
+  background:var(--accent);opacity:.20;pointer-events:none}
+header.hero::before{width:190px;height:190px;right:-70px;top:-110px}
+header.hero::after{width:110px;height:110px;right:56px;bottom:-86px;opacity:.14}
+.logo{position:relative;z-index:1;width:60px;height:60px;flex:0 0 60px;border-radius:20px;
+  background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+  display:grid;place-items:center}
+.logo svg{width:36px;height:36px;display:block}
+.hero-text{position:relative;z-index:1;min-width:0}
+.eyebrow{font-size:10px;font-weight:900;letter-spacing:2.2px;text-transform:uppercase;
+  color:var(--hero-sub)}
+h1{font-size:27px;margin:1px 0 0;line-height:1.12;letter-spacing:-.4px;font-weight:900}
+.sub{color:var(--hero-sub);font-size:13px;margin-top:3px;font-weight:650}
 .spacer{flex:1}
-button{cursor:pointer;font:inherit}
-.btn{min-height:52px;border:0;border-radius:999px;background:var(--red);color:var(--on-accent);box-shadow:0 6px 18px rgba(90,110,40,.18);font-weight:900;font-size:15px;padding:12px 16px;width:100%}
-.btn.green{background:var(--red);color:var(--on-accent)}
-.ghost{min-height:48px;border:1.5px solid var(--line);border-radius:999px;background:var(--ghost);color:var(--ink);font-weight:850;padding:10px 14px}
-.ghost.small{min-height:48px;padding:8px 12px;font-size:13px}
-.setup{background:var(--amber-bg);color:var(--amber);border-radius:24px;padding:12px 14px;font-size:13px;font-weight:750;line-height:1.5;margin-bottom:12px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:28px;padding:18px;margin-top:12px;box-shadow:0 8px 24px rgba(90,110,40,.10)}
-.card h2{font-size:16px;margin:0 0 6px}.mut{color:var(--mut);font-size:13px;line-height:1.5}
-label{display:block;font-size:11px;font-weight:900;color:var(--mut);text-transform:uppercase;letter-spacing:.5px;margin:13px 0 6px}
-input,select,textarea{width:100%;min-height:52px;border:1.5px solid var(--line);border-radius:20px;padding:12px 16px;background:var(--field);color:var(--ink);font-size:15px}
-textarea{min-height:48px}
-.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:7px;background:var(--card);border:1px solid var(--line);padding:6px;border-radius:999px}
-.tabs button{min-height:52px;border:0;border-radius:999px;background:transparent;color:var(--mut);font-weight:900;font-size:14px}
-.tabs button.on{background:var(--red);color:var(--on-accent)}
-.hidden{display:none!important}
-.row{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--line);font-size:14px}
-.row:first-of-type{border-top:0}
-.pill{border-radius:999px;padding:5px 9px;font-size:11px;font-weight:900;white-space:nowrap;background:var(--amber-bg);color:var(--amber)}
-.pill.ok{background:var(--ok-bg);color:var(--ok)}.pill.bad{background:var(--bad-bg);color:var(--bad)}
-.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
-.stat{background:var(--card);border:1px solid var(--line);border-radius:24px;padding:14px;box-shadow:0 8px 24px rgba(90,110,40,.10)}
-.stat small{color:var(--mut);font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.4px}
-.stat b{display:block;font-size:28px;margin-top:3px}
-.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
-@media(max-width:520px){.two{grid-template-columns:1fr}}
-.msg{min-height:22px;font-size:13px;font-weight:800;margin-top:10px;color:var(--green)}
-.msg.err{color:var(--red)}
-pre{white-space:pre-wrap;word-break:break-word;background:var(--field);border:1.5px solid var(--line);border-radius:20px;padding:13px;font:14px/1.55 system-ui,sans-serif}
-table{width:100%;border-collapse:collapse;font-size:13px}
-th,td{padding:9px 6px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
-th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;border-top:0}
-.bar{height:9px;background:var(--line);border-radius:999px;overflow:hidden;margin-top:4px;min-width:64px}
-.bar i{display:block;height:100%;background:var(--red);border-radius:999px}
-.thumb{max-width:150px;max-height:150px;border-radius:12px;border:1px solid var(--line);margin-top:8px;display:block}
-.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:10px}
-.actions .ghost{flex:1}
-.topbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.hero-actions{position:relative;z-index:1;display:flex;flex-direction:column;gap:8px}
+.hero-actions .ghost{min-width:96px;text-align:center;background:var(--card)}
+
+/* Buttons — pill, press feedback stays inside the element */
+button{cursor:pointer;font:inherit;overflow:hidden}
+.btn{min-height:54px;border:0;border-radius:999px;width:100%;padding:13px 18px;
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  color:var(--on-accent);font-weight:900;font-size:15px;letter-spacing:.1px;
+  box-shadow:0 8px 22px var(--ring),inset 0 1px 0 rgba(255,255,255,.35);
+  transition:transform .12s ease,box-shadow .12s ease,filter .12s ease}
+.btn:hover{filter:brightness(1.04)}
+.btn:active{transform:scale(.98);box-shadow:0 4px 12px var(--ring)}
+.btn.green{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent)}
+.ghost{min-height:48px;border:1.5px solid var(--line);border-radius:999px;
+  background:var(--ghost);color:var(--ink);font-weight:850;padding:10px 16px;
+  transition:transform .12s ease,border-color .12s ease,background .12s ease}
+.ghost:hover{border-color:var(--accent)}
+.ghost:active{transform:scale(.97)}
+.ghost.small{min-height:48px;padding:8px 14px;font-size:13px}
+
+/* Cards and surfaces */
+.setup{background:var(--amber-bg);color:var(--amber);border:1px solid var(--line);
+  border-radius:24px;padding:14px 16px;font-size:13px;font-weight:750;line-height:1.55;
+  margin-top:14px;box-shadow:var(--shadow)}
+.card{background:var(--card);border:1px solid var(--line);border-radius:30px;
+  padding:20px 18px;margin-top:14px;box-shadow:var(--shadow)}
+#loginView .card{max-width:560px;margin-left:auto;margin-right:auto}
+.card h2{font-size:17px;margin:0 0 8px;letter-spacing:-.2px;font-weight:900;
+  padding-left:12px;border-left:4px solid var(--accent);border-radius:2px;line-height:1.3}
+.mut{color:var(--mut);font-size:13px;line-height:1.55}
+.topbar{display:flex;align-items:center;gap:12px;flex-wrap:wrap;
+  background:linear-gradient(135deg,var(--card),var(--tint))}
+.topbar #whoami{font-size:17px;font-weight:900;letter-spacing:-.2px}
 .topbar .ghost{margin-left:auto}
-:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+
+/* Forms */
+label{display:block;font-size:11px;font-weight:900;color:var(--mut);
+  text-transform:uppercase;letter-spacing:.7px;margin:15px 0 7px}
+input,select,textarea{width:100%;min-height:54px;border:1.5px solid var(--line);
+  border-radius:18px;padding:13px 16px;background:var(--field);color:var(--ink);
+  font:inherit;font-size:16px;transition:border-color .15s ease,box-shadow .15s ease}
+input::placeholder,textarea::placeholder{color:var(--mut);opacity:.75}
+input:focus,select:focus,textarea:focus{outline:none;border-color:var(--accent);
+  box-shadow:0 0 0 4px var(--ring)}
+textarea{min-height:52px;resize:vertical}
+input[type="file"]{padding:11px 14px;font-size:14px}
+:focus-visible{outline:3px solid var(--accent);outline-offset:2px}
+
+/* Tabs */
+.tabs{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px;background:var(--tint);
+  border:1px solid var(--line);padding:6px;border-radius:999px;box-shadow:var(--shadow)}
+.tabs button{min-height:52px;border:0;border-radius:999px;background:transparent;
+  color:var(--mut);font-weight:900;font-size:14px;transition:transform .12s ease}
+.tabs button:active{transform:scale(.97)}
+.tabs button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  color:var(--on-accent);box-shadow:0 6px 16px var(--ring)}
+.hidden{display:none!important}
+
+/* Rows, pills, stats */
+.row{display:flex;justify-content:space-between;align-items:center;gap:12px;
+  padding:13px 2px;border-top:1px solid var(--line);font-size:14px;flex-wrap:wrap}
+.row:first-of-type{border-top:0}
+.pill{display:inline-flex;align-items:center;gap:6px;border-radius:999px;padding:6px 11px;
+  font-size:11px;font-weight:900;letter-spacing:.2px;white-space:nowrap;
+  background:var(--amber-bg);color:var(--amber);border:1px solid var(--line)}
+.pill::before{content:"";width:7px;height:7px;border-radius:50%;background:currentColor;flex:0 0 7px}
+.pill.ok{background:var(--ok-bg);color:var(--ok)}
+.pill.bad{background:var(--bad-bg);color:var(--bad)}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin-top:14px}
+.stat{position:relative;overflow:hidden;background:linear-gradient(160deg,var(--card),var(--tint));
+  border:1px solid var(--line);border-radius:26px;padding:16px 14px 14px;box-shadow:var(--shadow)}
+.stat::before{content:"";position:absolute;inset:0 0 auto 0;height:4px;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.stat small{color:var(--mut);font-size:10px;font-weight:900;text-transform:uppercase;letter-spacing:.6px}
+.stat b{display:block;font-size:32px;line-height:1.1;margin-top:4px;font-weight:900;
+  letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:520px){.two{grid-template-columns:1fr}
+  h1{font-size:23px}.logo{width:52px;height:52px;flex-basis:52px;border-radius:17px}
+  .hero-actions .ghost{min-width:84px;padding:8px 10px}
+  .stat b{font-size:26px}.card{padding:18px 15px;border-radius:26px}}
+.msg{min-height:22px;font-size:13px;font-weight:800;margin-top:12px;color:var(--accent-strong)}
+.msg.err{color:var(--bad)}
+pre{white-space:pre-wrap;word-break:break-word;background:var(--field);
+  border:1.5px solid var(--line);border-radius:20px;padding:14px;
+  font:14px/1.6 system-ui,sans-serif;color:var(--ink)}
+table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{padding:10px 7px;border-top:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px;border-top:0}
+.bar{height:9px;background:var(--tint);border:1px solid var(--line);border-radius:999px;
+  overflow:hidden;margin-top:5px;min-width:52px}
+.bar i{display:block;height:100%;border-radius:999px;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent))}
+.thumb{max-width:160px;max-height:160px;border-radius:16px;border:1px solid var(--line);
+  margin-top:10px;display:block;box-shadow:var(--shadow)}
+.actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.actions .ghost{flex:1}
+
+/* Light entrance motion */
+@keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+header.hero{animation:rise .45s ease both}
+section>.card,section>.setup,.stats{animation:rise .45s ease both}
+#dashboard .card{animation:rise .35s ease both}
+#dashboard .card:nth-child(2){animation-delay:.04s}
+#dashboard .card:nth-child(3){animation-delay:.08s}
+#dashboard .card:nth-child(4){animation-delay:.12s}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  html{scroll-behavior:auto}
+}
 </style>
 </head>
 <body>
 <div class="wrap">
-  <header>
-    <div class="logo">CHAKZ</div>
-    <div>
+  <header class="hero">
+    <div class="logo" aria-hidden="true"><svg viewBox="0 0 48 48" fill="none"><rect x="7" y="26" width="7" height="14" rx="3.5" fill="#86B800"/><rect x="20" y="18" width="7" height="22" rx="3.5" fill="#5E8F00"/><rect x="33" y="9" width="7" height="31" rx="3.5" fill="#ABFF19" stroke="#5E8F00" stroke-width="1.5"/></svg></div>
+    <div class="hero-text">
+      <div class="eyebrow">Trakly</div>
       <h1 data-en="Sales Tracker" data-bm="Penjejak Jualan">Sales Tracker</h1>
       <div class="sub">Chakz Ayer 8 &middot; <span data-en="Daily sales record" data-bm="Rekod jualan harian">Daily sales record</span></div>
     </div>
     <div class="spacer"></div>
-    <button class="ghost small" id="langBtn" type="button">BM</button>
+    <div class="hero-actions">
+      <button class="ghost small" id="themeBtn" type="button" aria-label="Change theme">Theme: System</button>
+      <button class="ghost small" id="langBtn" type="button">BM</button>
+    </div>
   </header>
 
   <section id="setupView" class="hidden">
@@ -114,6 +251,35 @@ th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.4px;
     <div class="msg" id="appMsg" role="status"></div>
   </section>
 </div>
+<script>
+(function(){
+  var order=["system","light","dark","amoled"];
+  var labels={system:"Theme: System",light:"Theme: Light",dark:"Theme: Dark",amoled:"Theme: AMOLED"};
+  var metas={light:"#F0F5DE",dark:"#10150A",amoled:"#000000"};
+  var mq=window.matchMedia("(prefers-color-scheme: dark)");
+  function apply(pref){
+    var theme=pref==="system"?(mq.matches?"dark":"light"):pref;
+    document.documentElement.dataset.themePref=pref;
+    document.documentElement.dataset.theme=theme;
+    var btn=document.getElementById("themeBtn");
+    if(btn)btn.textContent=labels[pref];
+    var meta=document.querySelector('meta[name="theme-color"]');
+    if(meta)meta.setAttribute("content",metas[theme]);
+  }
+  var pref="system";
+  try{pref=localStorage.getItem("traklyTheme")||"system";}catch(e){}
+  if(order.indexOf(pref)<0)pref="system";
+  apply(pref);
+  document.getElementById("themeBtn").addEventListener("click",function(){
+    pref=order[(order.indexOf(pref)+1)%order.length];
+    try{localStorage.setItem("traklyTheme",pref);}catch(e){}
+    apply(pref);
+  });
+  if(mq.addEventListener)mq.addEventListener("change",function(){
+    if(pref==="system")apply(pref);
+  });
+})();
+</script>
 <script type="module">
 import { firebaseConfig, OWNER_EMAIL, configReady } from "./firebase-config.js";
 
