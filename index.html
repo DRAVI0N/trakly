@@ -360,6 +360,9 @@ let entries = [];
 let appConfig = { items: ["Tomahawk", "Striploin"],
                   targets: { Tomahawk: 20, Striploin: 30, reviews: 20 } };
 let pendingPhoto = null;
+let editingEntryId = null;  // staff editing own entry; null = new entry
+let entryDraft = null;      // preserve typed form across snapshot re-renders
+let skipDraftCapture = false;
 let reportDate = todayISO();
 let boardMonth = todayISO().slice(0, 7);
 let unsubs = [];
@@ -668,6 +671,8 @@ $("checkVerifiedBtn").addEventListener("click", async () => {
 });
 $("logoutBtn").addEventListener("click", async () => {
   pendingPhoto = null;
+  editingEntryId = null;
+  entryDraft = null;
   if (fb) await fb.A.signOut(fb.auth);
 });
 
@@ -776,7 +781,12 @@ function entryCard(e, role) {
     "</span></span>" + statusPill(e) + "</div>";
   if (e.photo && /^data:image\//.test(e.photo))
     html += '<img class="thumb" alt="Google review photo proof" src="' + esc(e.photo) + '">';
-  if (role === "manager" && e.staffUid === session.uid) {
+  if (role === "staff" && e.staffUid === session.uid) {
+    html += '<div class="actions">' +
+      '<button class="ghost" type="button" data-action="edit-entry" data-id="' + esc(e.id) + '">Edit</button>' +
+      '<button class="ghost" type="button" data-action="delete-entry" data-id="' + esc(e.id) + '">Delete</button>' +
+      "</div>";
+  } else if (role === "manager" && e.staffUid === session.uid) {
     html += '<p class="mut">Your own entry — a Manager cannot approve or reject their own entry. Admin must decide it.</p>';
   } else if (role === "manager" || role === "admin") {
     html += '<label for="reason-' + esc(e.id) + '">Reason (needed to reject)</label>' +
@@ -919,26 +929,54 @@ function changePasswordHTML() {
 
 function staffHTML() {
   const mine = entries.filter(e => e.staffUid === session.uid);
-  const qtyFields = appConfig.items.map(i =>
-    '<div><label for="qty-' + esc(i) + '">' + esc(i) + ' quantity</label>' +
+  const editing = editingEntryId
+    ? mine.find(e => e.id === editingEntryId) || null : null;
+  const draft = (entryDraft &&
+    entryDraft.key === (editingEntryId || "new")) ? entryDraft : null;
+  const val = (draftVal, editVal, fallback) =>
+    draft ? draftVal : (editing ? editVal : fallback);
+  const qtyFields = appConfig.items.map(i => {
+    const q = val(draft && draft.qtys ? draft.qtys[i] : "",
+      editing && editing.qtys && typeof editing.qtys[i] === "number"
+        ? editing.qtys[i] : "", "");
+    return '<div><label for="qty-' + esc(i) + '">' + esc(i) + ' quantity</label>' +
     '<input id="qty-' + esc(i) + '" type="number" min="0" step="1" inputmode="numeric" ' +
-    'placeholder="Leave blank = Not entered"></div>').join("");
+    'placeholder="Leave blank = Not entered" value="' + esc(q) + '"></div>';
+  }).join("");
+  const photoPreview = (pendingPhoto && /^data:image\//.test(pendingPhoto))
+    ? '<img class="thumb" alt="Photo proof preview" src="' + esc(pendingPhoto) + '">' +
+      '<div class="actions"><button class="ghost" type="button" data-action="remove-photo">Remove photo</button></div>'
+    : "";
   return statsHTML(mine.filter(e => e.status !== "rejected")) +
     sectionNavHTML([["entry", "Today", "Hari ini"], ["board", "Leaderboard", "Kedudukan"]]) +
-    '<div class="card" data-group="entry"><h2>Add today\'s entry</h2>' +
-    '<p class="mut">Blank quantity stays "Not entered". Type 0 only if it is really zero.</p>' +
-    '<label for="entryDate">Date</label><input id="entryDate" type="date" value="' + todayISO() + '">' +
+    '<div class="card" data-group="entry"><h2>' +
+    (editing ? "Edit entry" : "Add today's entry") + "</h2>" +
+    '<p class="mut">Blank quantity stays "Not entered". Type 0 only if it is really zero.' +
+    (editing ? " Saving resets this entry to Pending for Manager approval again." : "") +
+    "</p>" +
+    '<label for="entryDate">Date</label><input id="entryDate" type="date" value="' +
+    esc(val(draft && draft.date, editing && editing.date, todayISO())) + '">' +
     '<div class="two">' + qtyFields + "</div>" +
     '<div class="two"><div><label for="entryTable">Table number</label>' +
-    '<input id="entryTable" type="text" inputmode="numeric" placeholder="Example: 10"></div>' +
+    '<input id="entryTable" type="text" inputmode="numeric" placeholder="Example: 10" value="' +
+    esc(val(draft && draft.table, editing && editing.table, "")) + '"></div>' +
     '<div><label for="entryReviewer">Google reviewer name (optional)</label>' +
-    '<input id="entryReviewer" type="text" placeholder="Customer name"></div></div>' +
-    '<p class="mut">Google review is optional. If you add a review, photo proof is mandatory.</p>' +
+    '<input id="entryReviewer" type="text" placeholder="Customer name" value="' +
+    esc(val(draft && draft.reviewer, editing && editing.reviewer, "")) + '"></div></div>' +
+    '<p class="mut">Google review is optional. If you add a review, photo proof is mandatory. ' +
+    'Removing the reviewer name also removes the photo.</p>' +
     '<label for="entryPhoto">Google review photo proof (mandatory if review added)</label>' +
     '<input id="entryPhoto" type="file" accept="image/*">' +
-    '<div id="photoPreview"></div>' +
-    '<button class="btn" type="button" data-action="add-entry" style="margin-top:14px">Save entry</button></div>' +
+    '<div id="photoPreview">' + photoPreview + "</div>" +
+    '<button class="btn" type="button" data-action="add-entry" style="margin-top:14px">' +
+    (editing ? "Save changes" : "Save entry") + "</button>" +
+    (editing
+      ? '<div class="actions"><button class="ghost" type="button" data-action="cancel-edit">Cancel edit</button></div>' +
+        '<p class="mut">Leaderboard totals refresh when Manager/Admin next opens the site.</p>'
+      : "") +
+    "</div>" +
     '<div class="card" data-group="entry"><h2>My entries</h2>' +
+    '<p class="card-sub">You can edit or delete your own entries. Edited entries go back to Pending.</p>' +
     (mine.length ? mine.map(e => entryCard(e, "staff")).join("")
                  : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML();
@@ -1007,6 +1045,19 @@ function adminHTML() {
 }
 function renderDashboard() {
   if (!session) return;
+  if (skipDraftCapture) {
+    skipDraftCapture = false;
+  } else if ($("entryDate")) {
+    const qtys = {};
+    appConfig.items.forEach(i => {
+      const el = $("qty-" + i);
+      qtys[i] = el ? el.value : "";
+    });
+    entryDraft = { key: editingEntryId || "new",
+      date: $("entryDate").value, qtys,
+      table: $("entryTable") ? $("entryTable").value : "",
+      reviewer: $("entryReviewer") ? $("entryReviewer").value : "" };
+  }
   $("dashboard").innerHTML = session.role === "staff" ? staffHTML()
     : session.role === "manager" ? managerHTML() : adminHTML();
   const rd = $("reportDate");
@@ -1030,8 +1081,7 @@ function renderDashboard() {
 /* ---------- Photo proof: compress, store in entry doc ---------- */
 function onPhotoChosen(ev) {
   const file = ev.target.files && ev.target.files[0];
-  pendingPhoto = null;
-  if (!file) return;
+  if (!file) return; // keep existing photo when editing
   if (!file.type.startsWith("image/"))
     return setMsg("Photo proof must be an image file.", true);
   if (file.size > 12 * 1024 * 1024)
@@ -1053,7 +1103,8 @@ function onPhotoChosen(ev) {
     }
     pendingPhoto = dataUrl;
     $("photoPreview").innerHTML =
-      '<img class="thumb" alt="Photo proof preview" src="' + dataUrl + '">';
+      '<img class="thumb" alt="Photo proof preview" src="' + dataUrl + '">' +
+      '<div class="actions"><button class="ghost" type="button" data-action="remove-photo">Remove photo</button></div>';
     setMsg("Photo proof ready. Save the entry to attach it.");
   };
   img.onerror = () => {
@@ -1111,10 +1162,43 @@ $("dashboard").addEventListener("click", async ev => {
         return setMsg("Reviewer name is too long (maximum 200 characters).", true);
       if ($("entryTable").value.trim().length > 20)
         return setMsg("Table number is too long (maximum 20 characters).", true);
-      if (reviewer && !pendingPhoto)
+      // Pairing: reviewer needs photo; removing reviewer removes photo.
+      const photo = reviewer ? pendingPhoto : null;
+      if (reviewer && !photo)
         return setMsg("Photo proof is mandatory if you add a Google review. Upload the review screenshot, or remove the reviewer name.", true);
-      if (!reviewer && pendingPhoto)
-        return setMsg("Write the Google reviewer name for this photo proof, or remove the photo.", true);
+      if (editingEntryId) {
+        const original = entries.find(e =>
+          e.id === editingEntryId && e.staffUid === session.uid);
+        if (!original) {
+          editingEntryId = null; pendingPhoto = null; entryDraft = null;
+          skipDraftCapture = true; renderDashboard();
+          return setMsg("That entry no longer exists. Add a new entry instead.", true);
+        }
+        const history = [...(original.history || []),
+          "Edited by staff " + todayISO()].slice(-20);
+        await F.updateDoc(F.doc(fb.db, "entries", original.id), {
+          date: $("entryDate").value || todayISO(),
+          staffUid: session.uid,
+          staffName: session.name,
+          qtys,
+          table: $("entryTable").value.trim() || "-",
+          reviewer,
+          reviewCount: reviewer
+            ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
+          photo,
+          status: "pending",
+          reason: "",
+          history,
+          updatedAt: F.serverTimestamp()
+        });
+        editingEntryId = null;
+        pendingPhoto = null;
+        entryDraft = null;
+        skipDraftCapture = true;
+        renderDashboard();
+        setMsg("Entry updated and back to Pending. Leaderboard totals refresh when Manager/Admin next opens the site.");
+        return;
+      }
       await F.addDoc(F.collection(fb.db, "entries"), {
         date: $("entryDate").value || todayISO(),
         staffUid: session.uid,
@@ -1124,7 +1208,7 @@ $("dashboard").addEventListener("click", async ev => {
         reviewer,
         reviewCount: reviewer
           ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
-        photo: pendingPhoto,
+        photo,
         status: "pending",
         reason: "",
         history: [],
@@ -1132,7 +1216,65 @@ $("dashboard").addEventListener("click", async ev => {
         updatedAt: F.serverTimestamp()
       });
       pendingPhoto = null;
+      entryDraft = null;
+      skipDraftCapture = true;
+      renderDashboard();
       setMsg("Entry saved. Manager approval is pending.");
+    }
+
+    if (action === "edit-entry") {
+      const entry = entries.find(e =>
+        e.id === btn.dataset.id && e.staffUid === session.uid);
+      if (!entry) return setMsg("That entry no longer exists.", true);
+      editingEntryId = entry.id;
+      entryDraft = null;
+      pendingPhoto = (entry.photo && /^data:image\//.test(entry.photo))
+        ? entry.photo : null;
+      activeSection[session.role] = "entry";
+      saveUiPref("traklySection", activeSection);
+      skipDraftCapture = true;
+      renderDashboard();
+      setMsg("Editing your entry. Save changes sends it back to Pending.");
+      const form = $("entryDate");
+      if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
+      return;
+    }
+
+    if (action === "cancel-edit") {
+      editingEntryId = null;
+      pendingPhoto = null;
+      entryDraft = null;
+      skipDraftCapture = true;
+      renderDashboard();
+      setMsg("Edit cancelled.");
+      return;
+    }
+
+    if (action === "remove-photo") {
+      pendingPhoto = null;
+      const preview = $("photoPreview");
+      if (preview) preview.innerHTML = "";
+      const fileInput = $("entryPhoto");
+      if (fileInput) fileInput.value = "";
+      setMsg("Photo removed. Remove the reviewer name too, or upload a new photo proof.");
+      return;
+    }
+
+    if (action === "delete-entry") {
+      const entry = entries.find(e =>
+        e.id === btn.dataset.id && e.staffUid === session.uid);
+      if (!entry) return setMsg("That entry no longer exists.", true);
+      if (!confirm("Delete this entry? This cannot be undone.")) return;
+      await F.deleteDoc(F.doc(fb.db, "entries", entry.id));
+      if (editingEntryId === entry.id) {
+        editingEntryId = null;
+        pendingPhoto = null;
+        entryDraft = null;
+        skipDraftCapture = true;
+        renderDashboard();
+      }
+      setMsg("Entry deleted. Leaderboard totals refresh when Manager/Admin next opens the site.");
+      return;
     }
 
     if (action === "approve" || action === "reject") {

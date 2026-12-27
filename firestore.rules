@@ -81,6 +81,37 @@ service cloud.firestore {
           (h.size() <= 19 || h[19] is string);
     }
 
+    // Shared entry field validation for create + staff edit-own.
+    // History bound differs (create <=5, edit <=20) so callers add it.
+    function validEntryFields(d) {
+      return d.keys().hasOnly(['date', 'staffUid', 'staffName',
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
+          'reason', 'history', 'createdAt', 'updatedAt']) &&
+        d.keys().hasAll(['date', 'staffUid', 'staffName',
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
+          'reason', 'history']) &&
+        d.staffUid == request.auth.uid &&
+        d.staffName == myDoc().name &&
+        d.status == 'pending' &&
+        d.reason == '' &&
+        d.date is string &&
+        d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        d.table is string && d.table.size() <= 20 &&
+        d.reviewer is string && d.reviewer.size() <= 200 &&
+        d.reviewCount is int && d.reviewCount >= 0 && d.reviewCount <= 20 &&
+        d.qtys is map && d.qtys.size() <= 20 &&
+        // Extra Admin-added item keys cannot each be range-checked
+        // (rules cannot iterate a map); UI validates every quantity.
+        (!('Tomahawk' in d.qtys) || validQty(d.qtys.Tomahawk)) &&
+        (!('Striploin' in d.qtys) || validQty(d.qtys.Striploin)) &&
+        // Review optional; photo mandatory if a review is claimed, and
+        // a photo without a reviewer name is not allowed.
+        ((d.reviewer == '' && d.photo == null && d.reviewCount == 0) ||
+         (d.reviewer.size() > 0 && d.photo is string &&
+          d.photo.size() > 0 && d.photo.size() < 700000 &&
+          d.reviewCount > 0));
+    }
+
     match /users/{uid} {
       // Own profile always readable (so inactive users see the message).
       allow get: if signedIn() &&
@@ -108,45 +139,20 @@ service cloud.firestore {
         (resource.data.staffUid == request.auth.uid || isManager() || isAdmin());
 
       allow create: if isStaffOrManager() &&
-        request.resource.data.keys().hasOnly(['date', 'staffUid', 'staffName',
-          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
-          'reason', 'history', 'createdAt', 'updatedAt']) &&
-        request.resource.data.keys().hasAll(['date', 'staffUid', 'staffName',
-          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
-          'reason', 'history']) &&
-        request.resource.data.staffUid == request.auth.uid &&
-        request.resource.data.staffName == myDoc().name &&
-        request.resource.data.status == 'pending' &&
-        request.resource.data.reason == '' &&
-        validHistory5(request.resource.data.history) &&
-        request.resource.data.date is string &&
-        request.resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
-        request.resource.data.table is string &&
-        request.resource.data.table.size() <= 20 &&
-        request.resource.data.reviewer is string &&
-        request.resource.data.reviewer.size() <= 200 &&
-        request.resource.data.reviewCount is int &&
-        request.resource.data.reviewCount >= 0 &&
-        request.resource.data.reviewCount <= 20 &&
-        request.resource.data.qtys is map &&
-        request.resource.data.qtys.size() <= 20 &&
-        // Known menu keys are range-checked. Rules cannot iterate a map,
-        // so extra Admin-added item keys cannot each be range-checked here;
-        // the UI validates every quantity before submit.
-        (!('Tomahawk' in request.resource.data.qtys) ||
-          validQty(request.resource.data.qtys.Tomahawk)) &&
-        (!('Striploin' in request.resource.data.qtys) ||
-          validQty(request.resource.data.qtys.Striploin)) &&
-        // Review optional; photo mandatory if a review is claimed, and
-        // a photo without a reviewer name is not allowed.
-        ((request.resource.data.reviewer == '' &&
-          request.resource.data.photo == null &&
-          request.resource.data.reviewCount == 0) ||
-         (request.resource.data.reviewer.size() > 0 &&
-          request.resource.data.photo is string &&
-          request.resource.data.photo.size() > 0 &&
-          request.resource.data.photo.size() < 700000 &&
-          request.resource.data.reviewCount > 0));
+        validEntryFields(request.resource.data) &&
+        validHistory5(request.resource.data.history);
+
+      // Staff/Manager may edit ONLY their own entry. Same validation as
+      // create, status must reset to pending (cannot self-approve),
+      // reason cleared, owner fields unchanged.
+      allow update: if isStaffOrManager() &&
+        resource.data.staffUid == request.auth.uid &&
+        request.resource.data.staffUid == resource.data.staffUid &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['date', 'qtys', 'table', 'reviewer', 'reviewCount',
+            'photo', 'status', 'reason', 'history', 'updatedAt']) &&
+        validEntryFields(request.resource.data) &&
+        validHistory20(request.resource.data.history);
 
       // Manager/Admin may only change the review decision fields.
       // A Manager can never approve/reject their OWN entry; Admin can.
@@ -159,7 +165,9 @@ service cloud.firestore {
         request.resource.data.reason.size() <= 500 &&
         validHistory20(request.resource.data.history);
 
-      allow delete: if isAdmin();
+      // Admin deletes any entry; Staff/Manager delete only their own.
+      allow delete: if isAdmin() ||
+        (isStaffOrManager() && resource.data.staffUid == request.auth.uid);
     }
 
     // Monthly totals only, published by Manager/Admin so staff can see the
