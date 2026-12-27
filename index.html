@@ -405,6 +405,20 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
   #printReport .pr-note{color:#4C5C36;margin-top:16px}
   #printReport .pr-page{break-before:page}
 }
+
+.pill.warn{background:#FFF3CD;color:#7A5A00}
+html[data-theme="dark"] .pill.warn,html[data-theme="amoled"] .pill.warn{background:#3A2E00;color:#FFD54F}
+.warn-note{margin:8px 0;padding:10px 12px;border-radius:14px;background:#FFF3CD;color:#7A5A00;font-weight:600}
+html[data-theme="dark"] .warn-note,html[data-theme="amoled"] .warn-note{background:#3A2E00;color:#FFD54F}
+.filter-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+.filter-grid .wide{grid-column:1/-1}
+@media(max-width:520px){.filter-grid{grid-template-columns:1fr}}
+.compare-table{width:100%;border-collapse:collapse;font-size:14px}
+.compare-table th,.compare-table td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right}
+.compare-table th:first-child,.compare-table td:first-child{text-align:left}
+.up{color:var(--ok);font-weight:700}.down{color:var(--bad,#C62828);font-weight:700}
+.sync-badge{display:inline-flex;padding:6px 11px;border-radius:999px;background:var(--tint);font-weight:700;margin:6px 0}
+.lock-note{margin-top:8px}
 </style>
 </head>
 <body>
@@ -538,7 +552,21 @@ let selectedIds = new Set();  // pending entries ticked for bulk approve
 let bulkBusy = false;
 let bulkProgress = "";
 let appConfig = { items: ["Tomahawk", "Striploin"],
-                  targets: { Tomahawk: 20, Striploin: 30, reviews: 20 } };
+                  targets: { Tomahawk: 20, Striploin: 30, reviews: 20 },
+                  targetsByUid: {} };
+let entryFilter = { q: "", status: "all", staff: "all", range: "all" };
+let selectedTargetUid = "";
+let pendingBackup = null;
+let backupPreview = "";
+let backupPreviewLines = [];
+let backupMode = "skip";
+let backupApplyProfiles = false;
+let backupApplyConfig = false;
+let backupApplyLeaderboard = false;
+let outboxFlushing = false;
+let outbox = [];
+try { outbox = JSON.parse(localStorage.getItem("traklyOutbox") || "[]"); } catch (e) { outbox = []; }
+if (!Array.isArray(outbox)) outbox = [];
 let pendingPhoto = null;
 let editingEntryId = null;  // staff editing own entry; null = new entry
 let entryDraft = null;      // preserve typed form across snapshot re-renders
@@ -850,7 +878,11 @@ async function initFirebase() {
   const A = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js");
   const F = await import("https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js");
   const app = appMod.initializeApp(firebaseConfig);
-  fb = { app, appMod, A, F, auth: A.getAuth(app), db: F.getFirestore(app) };
+  const db = F.getFirestore(app);
+  // Offline cache: entries/config stay readable without internet.
+  try { await F.enableIndexedDbPersistence(db); }
+  catch (e) { /* multiple tabs / unsupported: outbox below still works */ }
+  fb = { app, appMod, A, F, auth: A.getAuth(app), db };
   $("loginView").classList.remove("hidden");
   A.onAuthStateChanged(fb.auth, onAuthChanged);
 }
@@ -912,6 +944,7 @@ async function onAuthChanged(user) {
       session.role[0].toUpperCase() + session.role.slice(1);
     setMsg("");
     startListeners();
+    flushOutbox();
     watchOwnProfile(user.uid);
   } catch (e) {
     loginError(friendlyError(e));
@@ -952,6 +985,8 @@ function startListeners() {
       const d = snap.data();
       if (Array.isArray(d.items) && d.items.length) appConfig.items = d.items;
       if (d.targets) appConfig.targets = d.targets;
+      appConfig.targetsByUid = (d.targetsByUid && typeof d.targetsByUid === "object")
+        ? d.targetsByUid : {};
     }
     renderDashboard();
   }, e => setMsg(friendlyError(e), true)));
@@ -1099,6 +1134,7 @@ function computeBoardRows(month) {
       const qtys = {};
       appConfig.items.forEach(i => qtys[i] = t[i] || 0);
       return { staffUid: u.uid, staffName: u.name, role: u.role,
+        targets: targetsFor(u.uid),
         active: !!u.active, streak: streakFor(entries, u.uid, todayISO()), qtys,
         tomahawk: qtys.Tomahawk || 0, striploin: qtys.Striploin || 0,
         reviews: t.reviews || 0, score: boardScore(t) };
@@ -1163,6 +1199,404 @@ function watchBoardAgg() {
       boardAgg = { month, rows: null, loaded: true };
       renderDashboard();
     });
+}
+
+
+/* ---------- Functional improvements ---------- */
+function targetFor(uid, key) {
+  const per = uid && appConfig.targetsByUid ? appConfig.targetsByUid[uid] : null;
+  if (per && typeof per[key] === "number") return per[key];
+  return Number(appConfig.targets[key]) || 0;
+}
+function targetsFor(uid) {
+  const out = {};
+  appConfig.items.forEach(i => out[i] = targetFor(uid, i));
+  out.reviews = targetFor(uid, "reviews");
+  return out;
+}
+// Simple stable hash of the compressed photo data URL (FNV-1a + length).
+function photoHashOf(dataUrl) {
+  if (!dataUrl) return null;
+  const str = String(dataUrl);
+  let h1 = 0x811c9dc5, h2 = 5381;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 0x01000193) >>> 0;
+    h2 = ((h2 * 33) ^ c) >>> 0;
+  }
+  return "ph" + h1.toString(16) + "-" + h2.toString(16) + "-" + str.length;
+}
+function entryPhotoHash(e) {
+  return e.photoHash || (e.photo ? photoHashOf(e.photo) : null);
+}
+function duplicatePhotoEntries(e, list) {
+  const hash = entryPhotoHash(e);
+  if (!hash) return [];
+  return (list || entries).filter(x => x.id !== e.id &&
+    entryPhotoHash(x) === hash);
+}
+const ENTRY_LOCK_DAYS = 3;
+function entryAgeDays(e, today) {
+  // Single lock definition (UI + Firestore rules): age is measured from
+  // the entry DATE (not createdAt). Missing/invalid legacy date = locked.
+  const dateStr = e && typeof e.date === "string" ? e.date : "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return Infinity;
+  const a = new Date(dateStr + "T00:00:00");
+  const b = new Date((today || todayISO()) + "T00:00:00");
+  if (isNaN(a) || isNaN(b) || isoOf(a) !== dateStr) return Infinity;
+  return Math.round((b - a) / 86400000);
+}
+function isEntryLocked(e, today) {
+  return entryAgeDays(e, today) > ENTRY_LOCK_DAYS;
+}
+function filterEntriesList(list, f, today) {
+  const q = String((f && f.q) || "").trim().toLowerCase();
+  const t = today || todayISO();
+  return (list || []).filter(e => {
+    if (f.status && f.status !== "all" && e.status !== f.status) return false;
+    if (f.staff && f.staff !== "all" && e.staffUid !== f.staff) return false;
+    if (f.range === "today" && e.date !== t) return false;
+    if (f.range === "last7" && !(String(e.date) >= addDaysISO(t, -6) &&
+        String(e.date) <= t)) return false;
+    if (f.range === "month" && !String(e.date).startsWith(t.slice(0, 7)))
+      return false;
+    if (q) {
+      const hay = [e.staffName, e.table, e.reviewer, e.date, e.status]
+        .join(" ").toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+}
+function entryFilterHTML(scope, shown, total) {
+  const staffOpts = scope === "all"
+    ? '<div><label>Staff</label><select data-filter="staff">' +
+      '<option value="all">All staff</option>' +
+      users.filter(u => u.role !== "admin").map(u =>
+        '<option value="' + esc(u.uid) + '"' +
+        (entryFilter.staff === u.uid ? " selected" : "") + ">" +
+        esc(boardDisplayName(u.name, u.role, u.uid)) + "</option>").join("") +
+      "</select></div>" : "";
+  const sel = (name, opts) => '<select data-filter="' + name + '">' +
+    opts.map(([v, l]) => '<option value="' + v + '"' +
+      (entryFilter[name] === v ? " selected" : "") + ">" + l +
+      "</option>").join("") + "</select>";
+  return '<div class="filter-grid">' +
+    '<div class="wide"><label>Search entries</label>' +
+    '<input type="search" data-filter="q" placeholder="Name, table, reviewer..." value="' +
+    esc(entryFilter.q) + '"></div>' +
+    "<div><label>Status</label>" + sel("status",
+      [["all", "All status"], ["pending", "Pending"],
+       ["approved", "Approved"], ["rejected", "Rejected"]]) + "</div>" +
+    "<div><label>Date</label>" + sel("range",
+      [["all", "All dates"], ["today", "Today"], ["last7", "Last 7 days"],
+       ["month", "This month"]]) + "</div>" + staffOpts + "</div>" +
+    '<p class="mut">Showing ' + shown + " of " + total + " entries.</p>";
+}
+function pctChange(cur, prev) {
+  if (!prev) return cur ? "+100%" : "0%";
+  const pct = Math.round((cur - prev) / prev * 100);
+  return (pct > 0 ? "+" : "") + pct + "%";
+}
+function monthTotalsFor(month, uid) {
+  const list = entries.filter(e => String(e.date).startsWith(month) &&
+    e.status === "approved" && (!uid || e.staffUid === uid));
+  const t = totals(list);
+  return { t, score: boardScore(t) };
+}
+function compareHTML() {
+  const cur = boardMonth, prev = previousMonths(cur, 1)[0];
+  let rows = [], curTotal = 0, prevTotal = 0, note = "";
+  if (session.role === "staff") {
+    const curRows = (boardAgg.month === cur && boardAgg.rows) || [];
+    const prevRows = winnerAggs[prev] || [];
+    if (!curRows.length && !prevRows.length) {
+      note = '<p class="mut">Comparison will appear after Manager/Admin opens the site.</p>';
+    }
+    const uids = new Set([...curRows, ...prevRows].map(r => r.staffUid));
+    rows = [...uids].map(uid => {
+      const c = curRows.find(r => r.staffUid === uid) || {};
+      const pv = prevRows.find(r => r.staffUid === uid) || {};
+      return { name: boardDisplayName(c.staffName || pv.staffName,
+          c.role || pv.role, uid),
+        cur: c.score || 0, prev: pv.score || 0 };
+    });
+  } else {
+    rows = users.filter(u => u.role === "staff" || u.role === "manager")
+      .map(u => ({ name: boardDisplayName(u.name, u.role, u.uid),
+        cur: monthTotalsFor(cur, u.uid).score,
+        prev: monthTotalsFor(prev, u.uid).score }));
+  }
+  rows.sort((a, b) => b.cur - a.cur);
+  curTotal = rows.reduce((a, r) => a + r.cur, 0);
+  prevTotal = rows.reduce((a, r) => a + r.prev, 0);
+  const cell = (c, pv) => {
+    const cls = c > pv ? "up" : c < pv ? "down" : "";
+    return '<td class="' + cls + '">' + pctChange(c, pv) + "</td>";
+  };
+  return '<div class="card" data-group="' +
+    (session.role === "staff" ? "board" : "reports") +
+    '"><h2>Month comparison</h2>' +
+    '<p class="card-sub">' + esc(monthLabel(cur)) + " vs " +
+    esc(monthLabel(prev)) + " · approved score (items + reviews).</p>" + note +
+    '<p><b>Total: ' + curTotal + "</b> vs " + prevTotal + " last month " +
+    '<span class="' + (curTotal > prevTotal ? "up" : curTotal < prevTotal ? "down" : "") +
+    '">' + pctChange(curTotal, prevTotal) + "</span></p>" +
+    (rows.length
+      ? '<table class="compare-table"><thead><tr><th>Staff</th><th>' +
+        esc(monthLabel(prev).split(" ")[0]) + "</th><th>" +
+        esc(monthLabel(cur).split(" ")[0]) + "</th><th>Change</th></tr></thead><tbody>" +
+        rows.map(r => "<tr><td>" + esc(r.name) + "</td><td>" + r.prev +
+          "</td><td>" + r.cur + "</td>" + cell(r.cur, r.prev) + "</tr>").join("") +
+        "</tbody></table>"
+      : '<p class="mut">No data yet.</p>') + "</div>";
+}
+function weekdayTotals(list, month) {
+  const labels = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday",
+    "Saturday", "Sunday"];
+  const days = labels.map(label => ({ label, score: 0, entries: 0 }));
+  (list || []).filter(e => String(e.date).startsWith(month) &&
+      e.status === "approved").forEach(e => {
+    const d = new Date(String(e.date) + "T00:00:00");
+    if (isNaN(d)) return;
+    const idx = (d.getDay() + 6) % 7;
+    days[idx].score += boardScore(totals([e]));
+    days[idx].entries++;
+  });
+  return days;
+}
+function weekdayHTML() {
+  const mine = session.role === "staff";
+  const list = mine ? entries.filter(e => e.staffUid === session.uid) : entries;
+  const days = weekdayTotals(list, boardMonth);
+  const present = days.filter(d => d.entries > 0);
+  const scale = Math.max(1, ...days.map(d => d.score));
+  let label = '<p class="mut">No approved entries this month yet.</p>';
+  if (present.length) {
+    const best = present.reduce((a, b) => b.score > a.score ? b : a);
+    const slow = present.reduce((a, b) => b.score < a.score ? b : a);
+    label = "<p><b>Best day: " + esc(best.label) + "</b> (" + best.score +
+      ") · <b>Slow day: " + esc(slow.label) + "</b> (" + slow.score + ")</p>";
+  }
+  return '<div class="card" data-group="' + (mine ? "board" : "reports") +
+    '"><h2>Best and slow day</h2>' +
+    '<p class="card-sub">' + esc(monthLabel(boardMonth)) +
+    " · approved score by weekday" + (mine ? " (your entries)" : "") + ".</p>" +
+    label + days.map(d =>
+      '<div class="graph-row"><div class="graph-row-top">' +
+      '<span class="graph-name">' + esc(d.label) + "</span>" +
+      '<span class="graph-value">' + d.score + "</span></div>" +
+      '<div class="graph-track"><div class="graph-fill' +
+      (d.score > 0 ? " positive" : "") + '" style="width:' +
+      (d.score / scale * 100).toFixed(1) + '%"></div></div></div>').join("") +
+    "</div>";
+}
+function saveOutbox() {
+  try { localStorage.setItem("traklyOutbox", JSON.stringify(outbox)); return true; }
+  catch (e) { return false; }
+}
+function queuedForMe() {
+  return session ? outbox.filter(x => x.data && x.data.staffUid === session.uid) : [];
+}
+function outboxFlushDecision(item, exists) {
+  // Never overwrite a server copy (it may already be approved/rejected),
+  // and never resurrect a deleted entry: if we already attempted to send
+  // and the doc is now absent, it was deleted (or the attempt outcome is
+  // unknown) — drop it instead of recreating.
+  if (exists) return "drop-exists";
+  if (item && item.attemptedAt) return "drop-attempted-absent";
+  return "create";
+}
+async function flushOutbox() {
+  if (!fb || !session || !navigator.onLine || !outbox.length || outboxFlushing) return;
+  outboxFlushing = true;
+  let sent = 0, already = 0, dropped = 0;
+  const keep = [];
+  try {
+    for (const item of outbox) {
+      if (!item.data || item.data.staffUid !== session.uid) { keep.push(item); continue; }
+      const ref = fb.F.doc(fb.db, "entries", item.id);
+      try {
+        const outcome = await fb.F.runTransaction(fb.db, async tx => {
+          const snap = await tx.get(ref);
+          const decision = outboxFlushDecision(item, snap.exists());
+          if (decision !== "create") return decision;
+          tx.set(ref, { ...item.data,
+            createdAt: fb.F.serverTimestamp(),
+            updatedAt: fb.F.serverTimestamp() });
+          return "created";
+        });
+        if (outcome === "created") sent++;
+        else if (outcome === "drop-exists") already++;
+        else dropped++;
+      } catch (e) {
+        // Mark attempted BEFORE any retry: a later flush must not
+        // resurrect this entry if it reached the server and was deleted.
+        item.attemptedAt = item.attemptedAt || Date.now();
+        keep.push(item);
+      }
+    }
+  } finally {
+    outboxFlushing = false;
+  }
+  outbox = keep; saveOutbox();
+  if (sent || already || dropped) {
+    const parts = [];
+    if (sent) parts.push(sent + " offline entr" + (sent === 1 ? "y" : "ies") +
+      " sent. Manager approval is pending.");
+    if (already) parts.push(already + " queued entr" +
+      (already === 1 ? "y was" : "ies were") +
+      " already on the server and left unchanged.");
+    if (dropped) parts.push(dropped + " queued entr" +
+      (dropped === 1 ? "y was" : "ies were") +
+      " not resent because the server copy is gone (deleted). Add it again if still needed.");
+    setMsg(parts.join(" "));
+    renderDashboard();
+  }
+}
+window.addEventListener("online", () => flushOutbox());
+function outboxHTML() {
+  const queued = queuedForMe();
+  if (!queued.length) return "";
+  return '<span class="sync-badge">' + queued.length +
+    " entr" + (queued.length === 1 ? "y" : "ies") +
+    " waiting to sync (offline)</span>" + queued.map(x =>
+      '<div class="row"><span><b>' + esc(x.data.date) + "</b> · Table " +
+      esc(x.data.table || "-") + '<br><span class="mut">' +
+      esc(entrySummary(x.data)) + "</span></span>" +
+      '<span class="pill warn">Pending sync</span></div>' +
+      '<div class="actions"><button class="ghost" type="button" ' +
+      'data-action="delete-queued" data-id="' + esc(x.id) +
+      '">Delete queued entry</button></div>').join("");
+}
+function validateBackup(obj) {
+  if (!obj || typeof obj !== "object") return "Backup file is not valid JSON data.";
+  if (obj.app !== "chakz-sales-tracker") return "This is not a Chakz Sales Tracker backup.";
+  if (!Array.isArray(obj.entries)) return "Backup has no entries list.";
+  if (obj.entries.length > 5000) return "Backup is too large (over 5000 entries).";
+  return "";
+}
+function backupProfileChanges(obj) {
+  const changes = [];
+  for (const u of (obj.users || [])) {
+    if (!u || !u.uid) continue;
+    const cur = users.find(x => x.uid === u.uid);
+    if (!cur) { changes.push({ uid: u.uid, missing: true,
+      label: (u.name || u.uid) + ": no login account now — will NOT be created" }); continue; }
+    if (u.uid === (session && session.uid)) { changes.push({ uid: u.uid,
+      self: true, label: cur.name + ": your own Admin profile — never changed by restore" }); continue; }
+    const diffs = [];
+    if (String(u.name || cur.name) !== cur.name)
+      diffs.push("name " + cur.name + " -> " + u.name);
+    if (String(u.username || cur.username || "") !== (cur.username || ""))
+      diffs.push("username " + (cur.username || "-") + " -> " + (u.username || "-"));
+    const role = ["staff", "manager", "admin"].includes(u.role) ? u.role : cur.role;
+    if (role !== cur.role) diffs.push("role " + cur.role + " -> " + role);
+    const active = u.active !== false;
+    if (active !== !!cur.active)
+      diffs.push("active " + (!!cur.active) + " -> " + active);
+    if (diffs.length) changes.push({ uid: u.uid, user: u, diffs,
+      label: cur.name + ": " + diffs.join(", ") });
+  }
+  return changes;
+}
+function backupConfigChanges(obj) {
+  if (!obj.config) return [];
+  const changes = [];
+  const items = Array.isArray(obj.config.items) && obj.config.items.length
+    ? obj.config.items : appConfig.items;
+  if (JSON.stringify(items) !== JSON.stringify(appConfig.items))
+    changes.push("menu items " + appConfig.items.join(", ") +
+      " -> " + items.join(", "));
+  const targets = obj.config.targets || appConfig.targets;
+  if (JSON.stringify(targets) !== JSON.stringify(appConfig.targets))
+    changes.push("monthly targets " + JSON.stringify(appConfig.targets) +
+      " -> " + JSON.stringify(targets));
+  const byUid = obj.config.targetsByUid || {};
+  if (JSON.stringify(byUid) !== JSON.stringify(appConfig.targetsByUid || {}))
+    changes.push("per-staff targets will be replaced");
+  return changes;
+}
+function backupPreviewFor(obj) {
+  const existing = new Set(entries.map(e => e.id));
+  const withId = obj.entries.filter(e => e && e.id);
+  const dup = withId.filter(e => existing.has(e.id)).length;
+  const lines = [
+    "Backup from " + (obj.exportedAt || "unknown date") + ": " +
+      obj.entries.length + " entries (" + dup + " already exist, " +
+      (withId.length - dup) + " new).",
+    "Skip mode: only new entries are added. Existing entries, settings, " +
+      "staff profiles and leaderboard stay untouched.",
+    "Overwrite mode: existing entries are replaced. Settings, profiles " +
+      "and leaderboard change ONLY if you tick their boxes below."
+  ];
+  const pc = backupProfileChanges(obj);
+  lines.push(pc.length ? "Profile changes in this backup:"
+    : "Profile changes in this backup: none.");
+  pc.forEach(c => lines.push("• " + c.label));
+  const cc = backupConfigChanges(obj);
+  lines.push(cc.length ? "Settings changes in this backup:"
+    : "Settings changes in this backup: none.");
+  cc.forEach(c => lines.push("• " + c));
+  const months = (obj.leaderboard || [])
+    .filter(d => d && /^\d{4}-\d{2}$/.test(d.month || ""))
+    .map(d => d.month);
+  lines.push("Leaderboard months in this backup: " +
+    (months.length ? months.join(", ") : "none") + ".");
+  return lines;
+}
+function backupHTML() {
+  const overwrite = backupMode === "overwrite";
+  const optIn = (id, checked, label) =>
+    '<label class="select-check"><input type="checkbox" id="' + id + '"' +
+    (checked ? " checked" : "") + (overwrite ? "" : " disabled") +
+    "> " + label + "</label>";
+  return '<div class="card" data-group="reports"><h2>Backup and restore</h2>' +
+    '<p class="card-sub">Download a full JSON backup (entries with photos, settings, staff profiles without passwords, leaderboard). Import merges by entry ID.</p>' +
+    '<div class="actions"><button class="btn green" type="button" data-action="backup-export">Download backup</button></div>' +
+    '<label for="backupFile">Restore from backup file</label>' +
+    '<input id="backupFile" type="file" accept="application/json,.json">' +
+    '<label for="backupMode">If an entry already exists</label>' +
+    '<select id="backupMode"><option value="skip"' +
+    (overwrite ? "" : " selected") + '>Skip existing (only add new entries; settings, profiles, leaderboard untouched)</option>' +
+    '<option value="overwrite"' + (overwrite ? " selected" : "") +
+    '>Overwrite existing entries</option></select>' +
+    optIn("backupApplyProfiles", backupApplyProfiles,
+      "Also apply staff profile changes listed below (role/active/name)") +
+    optIn("backupApplyConfig", backupApplyConfig,
+      "Also apply settings changes listed below (menu items/targets)") +
+    optIn("backupApplyLeaderboard", backupApplyLeaderboard,
+      "Also replace leaderboard months from this backup") +
+    (backupPreviewLines.length
+      ? backupPreviewLines.map(l => '<p class="mut">' + esc(l) + "</p>").join("")
+      : (backupPreview ? '<p class="mut">' + esc(backupPreview) + "</p>" : "")) +
+    '<div class="actions"><button class="btn" type="button" data-action="backup-import"' +
+    (pendingBackup ? "" : " disabled") + ">Import backup</button></div></div>";
+}
+function perStaffTargetsHTML() {
+  const people = users.filter(u => u.role === "staff" || u.role === "manager");
+  if (!people.length) return "";
+  if (!people.some(u => u.uid === selectedTargetUid))
+    selectedTargetUid = people[0].uid;
+  const person = people.find(u => u.uid === selectedTargetUid);
+  const per = (appConfig.targetsByUid || {})[person.uid] || {};
+  const field = (key, label) =>
+    '<div><label for="pst-' + esc(key) + '">' + esc(label) +
+    " target</label><input id=\"pst-" + esc(key) +
+    '" type="number" min="0" step="1" placeholder="Global: ' +
+    (appConfig.targets[key] || 0) + '" value="' +
+    (typeof per[key] === "number" ? per[key] : "") + '"></div>';
+  return '<div class="card" data-group="menu"><h2>Per-staff targets</h2>' +
+    '<p class="card-sub">Leave a box blank to use the global target. A filled box overrides it for this person only.</p>' +
+    '<label for="pstStaff">Staff member</label><select id="pstStaff">' +
+    people.map(u => '<option value="' + esc(u.uid) + '"' +
+      (u.uid === selectedTargetUid ? " selected" : "") + ">" +
+      esc(boardDisplayName(u.name, u.role, u.uid)) + "</option>").join("") +
+    '</select><div class="two">' +
+    appConfig.items.map(i => field(i, i)).join("") +
+    field("reviews", "Google Reviews") + "</div>" +
+    '<div class="actions"><button class="btn" type="button" data-action="save-staff-targets">Save staff targets</button>' +
+    '<button class="ghost" type="button" data-action="clear-staff-targets">Clear override</button></div></div>';
 }
 
 /* ---------- Rendering ---------- */
@@ -1257,6 +1691,10 @@ function entryCard(e, role) {
     (e.reviewer ? "<br>Google review: " + esc(e.reviewer) +
       " (" + (e.reviewCount || 0) + ")" : "") +
     (e.reason ? "<br>Reason: " + esc(e.reason) : "") +
+    (duplicatePhotoEntries(e).length
+      ? '<br><span class="pill warn">Duplicate photo warning</span> Same photo also used by ' +
+        duplicatePhotoEntries(e).map(x => esc(x.staffName) + " (" + esc(x.date) + ")").join(", ")
+      : "") +
     historyHTML(e) +
     "</span></span>" + statusPill(e) + "</div>";
   if (e.photo && /^data:image\//.test(e.photo))
@@ -1265,10 +1703,14 @@ function entryCard(e, role) {
       '<img class="thumb" alt="Google review photo proof" src="' + esc(e.photo) + '"></button>' +
       '<p class="mut">Tap photo to view large.</p>';
   if (role === "staff" && e.staffUid === session.uid) {
-    html += '<div class="actions">' +
-      '<button class="ghost" type="button" data-action="edit-entry" data-id="' + esc(e.id) + '">Edit</button>' +
-      '<button class="ghost" type="button" data-action="delete-entry" data-id="' + esc(e.id) + '">Delete</button>' +
-      "</div>";
+    if (isEntryLocked(e)) {
+      html += '<p class="mut lock-note">Locked: entries older than 3 days cannot be edited or deleted. Ask Admin.</p>';
+    } else {
+      html += '<div class="actions">' +
+        '<button class="ghost" type="button" data-action="edit-entry" data-id="' + esc(e.id) + '">Edit</button>' +
+        '<button class="ghost" type="button" data-action="delete-entry" data-id="' + esc(e.id) + '">Delete</button>' +
+        "</div>";
+    }
   } else if (role === "manager" && e.staffUid === session.uid) {
     if (e.status === "pending")
       html += '<label class="select-check disabled"><input type="checkbox" disabled ' +
@@ -1360,8 +1802,10 @@ function leaderboardHTML() {
         '<span class="pill ok">Leading this month</span>' : "") +
     (person.own ? '<span class="pill ok">You</span>' : "") + "</div>" +
     '<div class="board-metrics">' +
-    appConfig.items.map(i => metric(i, person.t[i] || 0, appConfig.targets[i] || 0)).join("") +
-    metric("Reviews", person.t.reviews || 0, appConfig.targets.reviews || 0) + "</div></div>";
+    appConfig.items.map(i => metric(i, person.t[i] || 0,
+      (person.targets || {})[i] || 0)).join("") +
+    metric("Reviews", person.t.reviews || 0,
+      (person.targets || {}).reviews || 0) + "</div></div>";
 
   // One normalized people list feeds both Ranking and Graphs, so Admin,
   // Manager and Staff (aggregate rows) always show the same totals.
@@ -1377,6 +1821,7 @@ function leaderboardHTML() {
         appConfig.items.forEach(i => t[i] = (r.qtys && r.qtys[i]) ||
           (i === "Tomahawk" ? r.tomahawk : i === "Striploin" ? r.striploin : 0) || 0);
         return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
+          uid: r.staffUid, targets: r.targets || targetsFor(r.staffUid),
           avatarName: r.staffName, score: r.score || 0,
           streak: r.streak || (r.staffUid === session.uid
             ? streakFor(entries, session.uid, todayISO()) : 0),
@@ -1387,7 +1832,8 @@ function leaderboardHTML() {
       note = '<p class="mut">Leaderboard will appear after Manager/Admin opens the site. ' +
         'Your own approved progress is below.</p>';
       const ownT = totals(monthEntries.filter(e => e.staffUid === session.uid));
-      people = [{ name: session.name, sub: "Your approved total",
+      people = [{ name: session.name, uid: session.uid,
+        targets: targetsFor(session.uid), sub: "Your approved total",
         score: boardScore(ownT),
         streak: streakFor(entries, session.uid, todayISO()),
         t: ownT, rank: null, own: true }];
@@ -1397,6 +1843,7 @@ function leaderboardHTML() {
       const t = { reviews: r.reviews };
       appConfig.items.forEach(i => t[i] = r.qtys[i] || 0);
       return { name: boardDisplayName(r.staffName, r.role, r.staffUid),
+        uid: r.staffUid, targets: r.targets || targetsFor(r.staffUid),
         avatarName: r.staffName, score: r.score, streak: r.streak || 0,
         sub: (r.role === "manager" ? "" : r.role) +
           (r.active ? "" : (r.role === "manager" ? "inactive" : " · inactive")), t,
@@ -1419,28 +1866,30 @@ function leaderboardHTML() {
     return series.map(item => {
       const vals = people.map(person => ({
         name: person.name, own: person.own,
+        target: Number((person.targets || {})[item.key]) || 0,
         value: Math.max(0, Number(person.t[item.key]) || 0)
       })).sort((a, b) => b.value - a.value ||
         String(a.name).localeCompare(String(b.name)));
-      // Scale includes the target so the marker is always visible, even
-      // when nobody has reached it yet; a value past target passes it.
-      const scale = Math.max(item.target, ...vals.map(v => v.value), 1);
-      const targetPct = Math.min(100, item.target / scale * 100);
+      // Scale includes targets so markers stay visible; per-staff
+      // target overrides move each person's own marker.
+      const scale = Math.max(item.target, ...vals.map(v => v.value),
+        ...vals.map(v => v.target), 1);
       const rows = vals.map(v => {
         const pct = Math.min(100, v.value / scale * 100);
         return '<div class="graph-row' + (v.own ? " own" : "") +
           '" role="img" aria-label="' + esc(v.name) + ": " + v.value +
-          " of target " + item.target + ' for ' + esc(item.label) + '">' +
+          " of target " + v.target + ' for ' + esc(item.label) + '">' +
           '<div class="graph-row-top"><span class="graph-name">' + esc(v.name) + "</span>" +
           (v.own ? '<span class="pill ok">You</span>' : "") +
           '<span class="graph-value">' + v.value +
-          ' <span class="mut">/ ' + item.target + "</span></span></div>" +
+          ' <span class="mut">/ ' + v.target + "</span></span></div>" +
           '<div class="graph-track"><div class="graph-fill' +
           (v.value > 0 ? " positive" : "") + '" style="width:' +
           pct.toFixed(1) + '%"></div>' +
-          (item.target > 0
-            ? '<span class="graph-marker" style="left:' + targetPct.toFixed(1) +
-              '%" title="Target ' + item.target + '"></span>' : "") +
+          (v.target > 0
+            ? '<span class="graph-marker" style="left:' +
+              Math.min(100, v.target / scale * 100).toFixed(1) +
+              '%" title="Target ' + v.target + '"></span>' : "") +
           "</div></div>";
       }).join("");
       return '<section class="graph-section" aria-label="' + esc(item.label) + ' graph">' +
@@ -1665,9 +2114,9 @@ function printReportHTML(range) {
     (people.map((person, idx) => "<tr><td>" + (idx + 1) + "</td><td>" +
       esc(person.displayName) + "</td>" +
       appConfig.items.map(i => "<td>" + (person.t[i] || 0) + " / " +
-        (appConfig.targets[i] || 0) + "</td>").join("") +
+        targetFor(person.uid, i) + "</td>").join("") +
       "<td>" + (person.t.reviews || 0) + " / " +
-      (appConfig.targets.reviews || 0) + "</td><td>" + person.score +
+      targetFor(person.uid, "reviews") + "</td><td>" + person.score +
       "</td></tr>").join("") ||
       '<tr><td colspan="6">No staff data in this range.</td></tr>') +
     "</tbody></table>";
@@ -1679,19 +2128,20 @@ function printReportHTML(range) {
       target: Number(appConfig.targets.reviews) || 0 }]);
   html += series.map(item => {
     const vals = people.map(person => ({ name: person.displayName,
+      target: targetFor(person.uid, item.key),
       value: Math.max(0, Number(person.t[item.key]) || 0) }))
       .sort((a, b) => b.value - a.value ||
         String(a.name).localeCompare(String(b.name)));
-    const scale = Math.max(item.target, ...vals.map(v => v.value), 1);
-    const targetPct = Math.min(100, item.target / scale * 100);
+    const scale = Math.max(item.target, ...vals.map(v => v.value),
+      ...vals.map(v => v.target), 1);
     return '<div class="pr-graph"><h3>' + esc(item.label) +
       (item.target > 0 ? " · Target " + item.target : "") + "</h3>" +
       (vals.map(v => '<div class="pr-row"><span>' + esc(v.name) +
         '</span><span class="pr-track"><span class="pr-fill" style="display:block;width:' +
         Math.min(100, v.value / scale * 100).toFixed(1) + '%"></span>' +
-        (item.target > 0 ? '<span class="pr-marker" style="left:' +
-          targetPct.toFixed(1) + '%"></span>' : "") +
-        "</span><span>" + v.value + " / " + item.target + "</span></div>")
+        (v.target > 0 ? '<span class="pr-marker" style="left:' +
+          Math.min(100, v.target / scale * 100).toFixed(1) + '%"></span>' : "") +
+        "</span><span>" + v.value + " / " + v.target + "</span></div>")
         .join("") || "<p>No staff data.</p>") + "</div>";
   }).join("");
   // Missing staff today (staff only)
@@ -1965,7 +2415,7 @@ function xlsxPeople(list) {
   }
   return people.map(p => {
     const t = totals(approved.filter(e => e.staffUid === p.uid));
-    return { name: boardDisplayName(p.name, p.role, p.uid), t,
+    return { name: boardDisplayName(p.name, p.role, p.uid), uid: p.uid, t,
       score: boardScore(t) };
   }).sort((a, b) => b.score - a.score ||
     String(a.name).localeCompare(String(b.name)));
@@ -2025,17 +2475,19 @@ function buildExcelWorkbook(range) {
       C('Value', XS.header), C('Target', XS.header),
       C('Graph', XS.header, nCols - 4)] });
     const vals = people.map(p => ({ name: p.name,
+        target: targetFor(p.uid, item.key),
         value: Math.max(0, Number(p.t[item.key]) || 0) }))
       .sort((a, b) => b.value - a.value ||
         String(a.name).localeCompare(String(b.name)));
-    const scale = Math.max(item.target, ...vals.map(v => v.value), 1);
+    const scale = Math.max(item.target, ...vals.map(v => v.value),
+      ...vals.map(v => v.target), 1);
     vals.forEach((v, idx) => {
       const band = idx % 2 === 1;
       const blocks = '█'.repeat(Math.round(v.value / scale * 24));
       sRows.push({ cells: [C(idx + 1, band ? XS.centerBand : XS.center),
         C(v.name, band ? XS.textBand : XS.text),
         C(v.value, band ? XS.numBand : XS.num),
-        C(item.target, band ? XS.numBand : XS.num),
+        C(v.target, band ? XS.numBand : XS.num),
         C(blocks, band ? XS.barBand : XS.bar, nCols - 4)] });
     });
     if (!vals.length)
@@ -2211,8 +2663,8 @@ function todayGoalHTML(mine) {
     (streak ? '<span class="streak-badge">' + streak + ' day streak</span>'
             : '<span class="streak-badge">Start your streak today</span>') +
     '<div class="daily-grid">' +
-    appConfig.items.map(i => item(i, t[i] || 0, appConfig.targets[i])).join("") +
-    item("Google Reviews", t.reviews || 0, appConfig.targets.reviews) +
+    appConfig.items.map(i => item(i, t[i] || 0, targetFor(session.uid, i))).join("") +
+    item("Google Reviews", t.reviews || 0, targetFor(session.uid, "reviews")) +
     "</div></div>";
 }
 function staffHTML() {
@@ -2267,21 +2719,30 @@ function staffHTML() {
       : "") +
     "</div>" +
     '<div class="card" data-group="entry"><h2>My entries</h2>' +
-    '<p class="card-sub">You can edit or delete your own entries. Edited entries go back to Pending.</p>' +
-    (mine.length ? mine.map(e => entryCard(e, "staff")).join("")
-                 : '<p class="mut">No entry yet.</p>') +
-    "</div>" + leaderboardHTML();
+    '<p class="card-sub">You can edit or delete your own entries up to 3 days old. Edited entries go back to Pending.</p>' +
+    outboxHTML() +
+    entryFilterHTML("mine", filterEntriesList(mine, entryFilter).length, mine.length) +
+    (mine.length
+      ? (filterEntriesList(mine, entryFilter).length
+          ? filterEntriesList(mine, entryFilter).map(e => entryCard(e, "staff")).join("")
+          : '<p class="mut">No entry matches this search/filter.</p>')
+      : '<p class="mut">No entry yet.</p>') +
+    "</div>" + leaderboardHTML() + compareHTML() + weekdayHTML();
 }
 function managerHTML() {
   return statsHTML(entries.filter(e => e.status !== "rejected")) +
     sectionNavHTML([["reports", "Reports", "Laporan"], ["board", "Leaderboard", "Kedudukan"],
       ["security", "Security", "Keselamatan"]]) +
-    missingHTML() + whatsappHTML() +
+    missingHTML() + whatsappHTML() + compareHTML() + weekdayHTML() +
     '<div class="card" data-group="reports" data-entries-card><h2>All staff entries</h2>' +
     bulkToolsHTML() +
-    (entries.length ? entries.map(e => '<div class="entry-item" id="entry-' +
-        esc(e.id) + '">' + entryCard(e, "manager") + "</div>").join("")
-                    : '<p class="mut">No entry yet.</p>') +
+    entryFilterHTML("all", filterEntriesList(entries, entryFilter).length, entries.length) +
+    (entries.length
+      ? (filterEntriesList(entries, entryFilter).length
+          ? filterEntriesList(entries, entryFilter).map(e => '<div class="entry-item" id="entry-' +
+              esc(e.id) + '">' + entryCard(e, "manager") + "</div>").join("")
+          : '<p class="mut">No entry matches this search/filter.</p>')
+      : '<p class="mut">No entry yet.</p>') +
     "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
 }
 function adminHTML() {
@@ -2330,13 +2791,18 @@ function adminHTML() {
     '<input id="target-reviews" type="number" min="0" step="1" value="' +
     (appConfig.targets.reviews || 0) + '"></div></div>' +
     '<button class="btn" type="button" data-action="save-targets" style="margin-top:12px">Save targets</button></div>' +
-    missingHTML() + whatsappHTML() +
+    perStaffTargetsHTML() +
+    missingHTML() + whatsappHTML() + compareHTML() + weekdayHTML() +
     '<div class="card" data-group="reports" data-entries-card><h2>All entries (Admin can delete)</h2>' +
     bulkToolsHTML() +
-    (entries.length ? entries.map(e => '<div class="entry-item" id="entry-' +
-        esc(e.id) + '">' + entryCard(e, "admin") + "</div>").join("")
-                    : '<p class="mut">No entry yet.</p>') +
-    "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
+    entryFilterHTML("all", filterEntriesList(entries, entryFilter).length, entries.length) +
+    (entries.length
+      ? (filterEntriesList(entries, entryFilter).length
+          ? filterEntriesList(entries, entryFilter).map(e => '<div class="entry-item" id="entry-' +
+              esc(e.id) + '">' + entryCard(e, "admin") + "</div>").join("")
+          : '<p class="mut">No entry matches this search/filter.</p>')
+      : '<p class="mut">No entry yet.</p>') +
+    "</div>" + leaderboardHTML() + csvHTML() + backupHTML() + changePasswordHTML();
 }
 function renderDashboard() {
   if (!session) return;
@@ -2368,6 +2834,57 @@ function renderDashboard() {
   });
   const photo = $("entryPhoto");
   if (photo) photo.addEventListener("change", onPhotoChosen);
+  document.querySelectorAll("[data-filter]").forEach(el => {
+    el.addEventListener(el.tagName === "SELECT" ? "change" : "input", () => {
+      entryFilter[el.dataset.filter] = el.value;
+      const y = window.scrollY;
+      const caret = el.selectionStart;
+      renderDashboard();
+      window.scrollTo(0, y);
+      const again = document.querySelector(
+        '[data-filter="' + el.dataset.filter + '"]');
+      if (again && again.tagName !== "SELECT") {
+        again.focus();
+        try { again.setSelectionRange(caret, caret); } catch (e) {}
+      }
+    });
+  });
+  const pst = $("pstStaff");
+  if (pst) pst.addEventListener("change", () => {
+    selectedTargetUid = pst.value; renderDashboard();
+  });
+  const bf = $("backupFile");
+  if (bf) bf.addEventListener("change", async () => {
+    const file = bf.files && bf.files[0];
+    if (!file) return;
+    try {
+      const obj = JSON.parse(await file.text());
+      const err = validateBackup(obj);
+      if (err) { pendingBackup = null; backupPreview = err; backupPreviewLines = []; }
+      else {
+        pendingBackup = obj;
+        backupPreview = "";
+        backupPreviewLines = backupPreviewFor(obj);
+      }
+    } catch (e) {
+      pendingBackup = null;
+      backupPreviewLines = [];
+      backupPreview = "Could not read that backup file. Choose the JSON file downloaded from here.";
+    }
+    renderDashboard();
+  });
+  const bmSel = $("backupMode");
+  if (bmSel) bmSel.addEventListener("change", () => {
+    backupMode = bmSel.value === "overwrite" ? "overwrite" : "skip";
+    renderDashboard();
+  });
+  [["backupApplyProfiles", v => backupApplyProfiles = v],
+   ["backupApplyConfig", v => backupApplyConfig = v],
+   ["backupApplyLeaderboard", v => backupApplyLeaderboard = v]
+  ].forEach(([id, set]) => {
+    const el = $(id);
+    if (el) el.addEventListener("change", () => set(el.checked));
+  });
   enhanceCards();
   applySection();
   applyLang();
@@ -2572,6 +3089,16 @@ $("dashboard").addEventListener("click", async ev => {
         return setMsg("Table number is too long (maximum 20 characters).", true);
       // Pairing: reviewer needs photo; removing reviewer removes photo.
       const photo = reviewer ? pendingPhoto : null;
+      const photoHash = photoHashOf(photo);
+      if (photo) {
+        const dup = entries.filter(e => e.id !== editingEntryId &&
+          entryPhotoHash(e) === photoHash);
+        if (dup.length && !confirm(
+          "Duplicate photo warning: this same photo is already used in " +
+          dup.length + " entr" + (dup.length === 1 ? "y" : "ies") +
+          " (" + dup.map(e => e.staffName + " " + e.date).join(", ") +
+          "). Save anyway?")) return;
+      }
       if (reviewer && !photo)
         return setMsg("Photo proof is mandatory if you add a Google review. Upload the review screenshot, or remove the reviewer name.", true);
       if (editingEntryId) {
@@ -2582,6 +3109,8 @@ $("dashboard").addEventListener("click", async ev => {
           skipDraftCapture = true; renderDashboard();
           return setMsg("That entry no longer exists. Add a new entry instead.", true);
         }
+        if (session.role === "staff" && isEntryLocked(original))
+          return setMsg("Locked: entries older than 3 days cannot be edited. Ask Admin.", true);
         const history = [...(original.history || []),
           "Edited by staff " + todayISO()].slice(-20);
         await F.updateDoc(F.doc(fb.db, "entries", original.id), {
@@ -2593,7 +3122,7 @@ $("dashboard").addEventListener("click", async ev => {
           reviewer,
           reviewCount: reviewer
             ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
-          photo,
+          photo, photoHash,
           status: "pending",
           reason: "",
           history,
@@ -2607,7 +3136,7 @@ $("dashboard").addEventListener("click", async ev => {
         setMsg("Entry updated and back to Pending. Leaderboard totals refresh when Manager/Admin next opens the site.");
         return;
       }
-      await F.addDoc(F.collection(fb.db, "entries"), {
+      const newData = {
         date: $("entryDate").value || todayISO(),
         staffUid: session.uid,
         staffName: session.name,
@@ -2616,13 +3145,49 @@ $("dashboard").addEventListener("click", async ev => {
         reviewer,
         reviewCount: reviewer
           ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
-        photo,
+        photo, photoHash,
         status: "pending",
         reason: "",
-        history: [],
-        createdAt: F.serverTimestamp(),
-        updatedAt: F.serverTimestamp()
-      });
+        history: []
+      };
+      // Client-generated ID: offline queue + retry can never duplicate.
+      const newId = (window.crypto && crypto.randomUUID)
+        ? crypto.randomUUID().replace(/-/g, "")
+        : "e" + Date.now().toString(36) +
+          Math.random().toString(36).slice(2, 12);
+      if (!navigator.onLine) {
+        outbox.push({ id: newId, data: newData, queuedAt: todayISO() });
+        if (!saveOutbox()) { outbox.pop();
+          return setMsg("Phone storage is full, offline entry could not be saved. Free space or remove the photo.", true); }
+        pendingPhoto = null;
+        entryDraft = null;
+        skipDraftCapture = true;
+        renderDashboard();
+        setMsg("No internet. Entry saved on this phone and will send automatically when internet returns.");
+        return;
+      }
+      try {
+        await F.setDoc(F.doc(fb.db, "entries", newId), {
+          ...newData,
+          createdAt: F.serverTimestamp(),
+          updatedAt: F.serverTimestamp()
+        });
+      } catch (err) {
+        if (!navigator.onLine || (err && err.code === "unavailable")) {
+          // This send was attempted and the outcome is unknown, so a
+          // later flush must never resurrect it if it was deleted.
+          outbox.push({ id: newId, data: newData, queuedAt: todayISO(),
+            attemptedAt: Date.now() });
+          if (!saveOutbox()) { outbox.pop(); throw err; }
+          pendingPhoto = null;
+          entryDraft = null;
+          skipDraftCapture = true;
+          renderDashboard();
+          setMsg("Could not reach the server. Entry saved on this phone and will send automatically.");
+          return;
+        }
+        throw err;
+      }
       pendingPhoto = null;
       entryDraft = null;
       skipDraftCapture = true;
@@ -2634,6 +3199,8 @@ $("dashboard").addEventListener("click", async ev => {
       const entry = entries.find(e =>
         e.id === btn.dataset.id && e.staffUid === session.uid);
       if (!entry) return setMsg("That entry no longer exists.", true);
+      if (session.role === "staff" && isEntryLocked(entry))
+        return setMsg("Locked: entries older than 3 days cannot be edited. Ask Admin.", true);
       editingEntryId = entry.id;
       entryDraft = null;
       pendingPhoto = (entry.photo && /^data:image\//.test(entry.photo))
@@ -2675,6 +3242,8 @@ $("dashboard").addEventListener("click", async ev => {
       const entry = entries.find(e =>
         e.id === btn.dataset.id && e.staffUid === session.uid);
       if (!entry) return setMsg("That entry no longer exists.", true);
+      if (isEntryLocked(entry))
+        return setMsg("Locked: entries older than 3 days cannot be deleted. Ask Admin.", true);
       if (!confirm("Delete this entry? This cannot be undone.")) return;
       await F.deleteDoc(F.doc(fb.db, "entries", entry.id));
       if (editingEntryId === entry.id) {
@@ -2685,6 +3254,15 @@ $("dashboard").addEventListener("click", async ev => {
         renderDashboard();
       }
       setMsg("Entry deleted. Leaderboard totals refresh when Manager/Admin next opens the site.");
+      return;
+    }
+
+    if (action === "delete-queued") {
+      outbox = outbox.filter(x => !(x.id === btn.dataset.id &&
+        x.data && x.data.staffUid === session.uid));
+      saveOutbox();
+      renderDashboard();
+      setMsg("Queued offline entry deleted.");
       return;
     }
 
@@ -2874,7 +3452,8 @@ $("dashboard").addEventListener("click", async ev => {
       const items = [...appConfig.items, item];
       const targets = { ...appConfig.targets };
       if (targets[item] === undefined) targets[item] = 10;
-      await F.setDoc(F.doc(fb.db, "config", "app"), { items, targets });
+      await F.setDoc(F.doc(fb.db, "config", "app"),
+        { items, targets, targetsByUid: appConfig.targetsByUid || {} });
       setMsg("Menu item added: " + item + ". It now appears in the staff entry form.");
     }
 
@@ -2889,7 +3468,8 @@ $("dashboard").addEventListener("click", async ev => {
       if (!rev.ok) return setMsg(rev.error, true);
       targets.reviews = rev.value === null ? 0 : rev.value;
       await F.setDoc(F.doc(fb.db, "config", "app"),
-        { items: appConfig.items, targets });
+        { items: appConfig.items, targets,
+          targetsByUid: appConfig.targetsByUid || {} });
       setMsg("Monthly targets saved.");
     }
 
@@ -2907,6 +3487,202 @@ $("dashboard").addEventListener("click", async ev => {
       await fb.A.updatePassword(user, newPass);
       renderDashboard();
       setMsg("Your password has been changed. Use the new password next login.");
+    }
+
+
+    if (action === "save-staff-targets" || action === "clear-staff-targets") {
+      if (session.role !== "admin")
+        return setMsg("Only Admin can set staff targets.", true);
+      const person = users.find(u => u.uid === selectedTargetUid);
+      if (!person) return setMsg("Choose a staff member first.", true);
+      const targetsByUid = { ...(appConfig.targetsByUid || {}) };
+      if (action === "clear-staff-targets") {
+        delete targetsByUid[person.uid];
+      } else {
+        const per = {};
+        for (const key of [...appConfig.items, "reviews"]) {
+          const el = $("pst-" + key);
+          const raw = el ? el.value.trim() : "";
+          if (raw === "") continue;  // blank = global target
+          const parsed = parseQty(raw, key + " target");
+          if (!parsed.ok) return setMsg(parsed.error, true);
+          per[key] = parsed.value === null ? 0 : parsed.value;
+        }
+        if (Object.keys(per).length) targetsByUid[person.uid] = per;
+        else delete targetsByUid[person.uid];
+      }
+      await F.setDoc(F.doc(fb.db, "config", "app"), {
+        items: appConfig.items, targets: appConfig.targets, targetsByUid
+      });
+      appConfig.targetsByUid = targetsByUid;
+      schedulePublishLeaderboard();
+      renderDashboard();
+      setMsg(action === "clear-staff-targets"
+        ? person.name + " now uses the global targets."
+        : "Targets saved for " + person.name + ".");
+      return;
+    }
+
+    if (action === "backup-export") {
+      if (session.role !== "admin")
+        return setMsg("Only Admin can download a backup.", true);
+      const stamp = v => {
+        if (!v) return null;
+        if (typeof v.toMillis === "function")
+          return { _millis: v.toMillis() };
+        if (typeof v.seconds === "number")
+          return { _millis: v.seconds * 1000 };
+        return v;
+      };
+      let leaderboard = [];
+      try {
+        const snap = await F.getDocs(F.collection(fb.db, "leaderboard"));
+        leaderboard = snap.docs.map(d => {
+          const data = d.data();
+          return { month: d.id, rows: data.rows || [],
+            updatedAt: stamp(data.updatedAt) };
+        });
+      } catch (e) { leaderboard = []; }
+      const backup = {
+        app: "chakz-sales-tracker", version: 1,
+        exportedAt: new Date().toISOString(),
+        config: { items: appConfig.items, targets: appConfig.targets,
+          targetsByUid: appConfig.targetsByUid || {} },
+        users: users.map(u => ({ uid: u.uid, name: u.name,
+          username: u.username || "", role: u.role, active: !!u.active })),
+        entries: entries.map(e => ({ ...e,
+          createdAt: stamp(e.createdAt), updatedAt: stamp(e.updatedAt) })),
+        leaderboard
+      };
+      const blob = new Blob([JSON.stringify(backup, null, 2)],
+        { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "chakz-backup-" + todayISO() + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+      setMsg("Backup downloaded: " + backup.entries.length +
+        " entries. Keep this file safe — it contains photo proof.");
+      return;
+    }
+
+    if (action === "backup-import") {
+      if (session.role !== "admin")
+        return setMsg("Only Admin can import a backup.", true);
+      if (!pendingBackup)
+        return setMsg("Choose a backup file first.", true);
+      const mode = backupMode === "overwrite" ? "overwrite" : "skip";
+      const applyProfiles = mode === "overwrite" && backupApplyProfiles;
+      const applyConfig = mode === "overwrite" && backupApplyConfig;
+      const applyLeaderboard = mode === "overwrite" && backupApplyLeaderboard;
+      const confirmText = mode === "skip"
+        ? "Import this backup in SKIP mode? Only new entries will be added. " +
+          "Existing entries, settings, staff profiles and leaderboard " +
+          "will stay untouched."
+        : "Import this backup in OVERWRITE mode? Existing entries will be " +
+          "replaced." +
+          (applyProfiles ? " Staff profile changes WILL be applied." :
+            " Staff profiles will NOT change.") +
+          (applyConfig ? " Settings changes WILL be applied." :
+            " Settings will NOT change.") +
+          (applyLeaderboard ? " Leaderboard months WILL be replaced." :
+            " Leaderboard will NOT change.");
+      if (!confirm(confirmText)) return;
+      const ts = v => (v && typeof v._millis === "number")
+        ? F.Timestamp.fromMillis(v._millis) : F.serverTimestamp();
+      let added = 0, overwritten = 0, skipped = 0, failed = 0;
+      for (const raw of pendingBackup.entries) {
+        if (!raw || !raw.id || !raw.staffUid || !raw.date) { skipped++; continue; }
+        const ref = F.doc(fb.db, "entries", String(raw.id));
+        let exists = false;
+        try { exists = (await F.getDoc(ref)).exists(); }
+        catch (e) { failed++; continue; }
+        if (exists && mode !== "overwrite") { skipped++; continue; }
+        const data = {
+          date: String(raw.date), staffUid: String(raw.staffUid),
+          staffName: String(raw.staffName || "Staff"),
+          qtys: (raw.qtys && typeof raw.qtys === "object") ? raw.qtys : {},
+          table: String(raw.table || "-"),
+          reviewer: String(raw.reviewer || ""),
+          reviewCount: Number(raw.reviewCount) || 0,
+          photo: raw.photo || null,
+          photoHash: raw.photoHash ||
+            (raw.photo ? photoHashOf(raw.photo) : null),
+          status: ["pending", "approved", "rejected"].includes(raw.status)
+            ? raw.status : "pending",
+          reason: String(raw.reason || ""),
+          history: Array.isArray(raw.history)
+            ? raw.history.filter(h => typeof h === "string").slice(-20) : [],
+          createdAt: ts(raw.createdAt), updatedAt: ts(raw.updatedAt)
+        };
+        try {
+          await F.setDoc(ref, data);
+          if (exists) overwritten++; else added++;
+        } catch (e) { failed++; }
+      }
+      // Settings/profiles/leaderboard: overwrite mode + explicit opt-in
+      // only. Skip mode never touches them.
+      let configApplied = false;
+      if (applyConfig && pendingBackup.config &&
+          backupConfigChanges(pendingBackup).length) {
+        try {
+          await F.setDoc(F.doc(fb.db, "config", "app"), {
+            items: Array.isArray(pendingBackup.config.items) &&
+              pendingBackup.config.items.length
+              ? pendingBackup.config.items : appConfig.items,
+            targets: pendingBackup.config.targets || appConfig.targets,
+            targetsByUid: pendingBackup.config.targetsByUid || {}
+          }, { merge: true });
+          configApplied = true;
+        } catch (e) { failed++; }
+      }
+      let profiles = 0;
+      if (applyProfiles) {
+        for (const change of backupProfileChanges(pendingBackup)) {
+          if (!change.diffs || !change.user) continue;
+          const u = change.user;
+          const current = users.find(x => x.uid === u.uid);
+          if (!current || u.uid === session.uid) continue;
+          try {
+            await F.updateDoc(F.doc(fb.db, "users", u.uid), {
+              name: String(u.name || current.name),
+              username: String(u.username || current.username || ""),
+              role: ["staff", "manager", "admin"].includes(u.role)
+                ? u.role : current.role,
+              active: u.active !== false
+            });
+            profiles++;
+          } catch (e) { failed++; }
+        }
+      }
+      let boardMonths = 0;
+      if (applyLeaderboard) {
+        for (const docData of (pendingBackup.leaderboard || [])) {
+          if (!docData || !/^\d{4}-\d{2}$/.test(docData.month || "")) continue;
+          try {
+            await F.setDoc(F.doc(fb.db, "leaderboard", docData.month), {
+              month: docData.month,
+              rows: Array.isArray(docData.rows) ? docData.rows.slice(0, 100) : [],
+              updatedAt: F.serverTimestamp()
+            });
+            boardMonths++;
+          } catch (e) { failed++; }
+        }
+      }
+      pendingBackup = null;
+      backupPreview = "";
+      backupPreviewLines = [];
+      backupApplyProfiles = backupApplyConfig = backupApplyLeaderboard = false;
+      schedulePublishLeaderboard();
+      renderDashboard();
+      setMsg("Backup import done (" + mode + " mode): " + added +
+        " new entries added, " + overwritten + " overwritten, " +
+        skipped + " skipped, " + profiles + " staff profiles updated, " +
+        "settings " + (configApplied ? "applied" : "unchanged") +
+        ", leaderboard months replaced: " + boardMonths +
+        (failed ? ", " + failed + " failed." : "."),
+        failed > 0 && added === 0 && overwritten === 0);
+      return;
     }
 
     if (action === "copy-report") {

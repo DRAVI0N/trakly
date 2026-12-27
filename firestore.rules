@@ -88,8 +88,10 @@ service cloud.firestore {
     // History bound differs (create <=5, edit <=20) so callers add it.
     function validEntryFields(d) {
       return d.keys().hasOnly(['date', 'staffUid', 'staffName',
-          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
-          'reason', 'history', 'createdAt', 'updatedAt']) &&
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'photoHash',
+          'status', 'reason', 'history', 'createdAt', 'updatedAt']) &&
+        (!('photoHash' in d) || d.photoHash == null ||
+          (d.photoHash is string && d.photoHash.size() <= 64)) &&
         d.keys().hasAll(['date', 'staffUid', 'staffName',
           'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
           'reason', 'history']) &&
@@ -137,6 +139,58 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Admin backup restore: same shape, but the entry may belong to any
+    // staff member and keep its original status. Admin-only callers.
+    function validRestoreEntry(d) {
+      return d.keys().hasOnly(['date', 'staffUid', 'staffName',
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'photoHash',
+          'status', 'reason', 'history', 'createdAt', 'updatedAt']) &&
+        d.keys().hasAll(['date', 'staffUid', 'staffName',
+          'qtys', 'table', 'reviewer', 'reviewCount', 'photo', 'status',
+          'reason', 'history']) &&
+        d.staffUid is string && d.staffUid.size() > 0 &&
+        d.staffUid.size() <= 128 &&
+        d.staffName is string && d.staffName.size() <= 100 &&
+        d.status in ['pending', 'approved', 'rejected'] &&
+        d.reason is string && d.reason.size() <= 500 &&
+        d.date is string &&
+        d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        d.table is string && d.table.size() <= 20 &&
+        d.reviewer is string && d.reviewer.size() <= 200 &&
+        d.reviewCount is int && d.reviewCount >= 0 && d.reviewCount <= 20 &&
+        d.qtys is map && d.qtys.size() <= 20 &&
+        (!('Tomahawk' in d.qtys) || validQty(d.qtys.Tomahawk)) &&
+        (!('Striploin' in d.qtys) || validQty(d.qtys.Striploin)) &&
+        (!('photoHash' in d) || d.photoHash == null ||
+          (d.photoHash is string && d.photoHash.size() <= 64)) &&
+        ((d.reviewer == '' && d.photo == null && d.reviewCount == 0) ||
+         (d.reviewer.size() > 0 && d.photo is string &&
+          d.photo.size() > 0 && d.photo.size() < 700000 &&
+          d.reviewCount > 0)) &&
+        validHistory20(d.history);
+    }
+    // Staff edit/delete lock — ONE definition in UI and rules: age is
+    // measured from the entry DATE string (YYYY-MM-DD), not createdAt.
+    // Editable while entry date >= today - 3 days (Malaysia time, UTC+8,
+    // matching the phone's local date). Missing/invalid legacy date is
+    // locked for Staff/Manager edit and Staff delete; Admin is exempt
+    // (Admin update/delete rules below do not call this).
+    function withinEditWindow() {
+      return 'date' in resource.data &&
+        resource.data.date is string &&
+        resource.data.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        resource.data.date.split('-').size() == 3 &&
+        int(resource.data.date.split('-')[1]) >= 1 &&
+        int(resource.data.date.split('-')[1]) <= 12 &&
+        int(resource.data.date.split('-')[2]) >= 1 &&
+        int(resource.data.date.split('-')[2]) <= 31 &&
+        timestamp.date(int(resource.data.date.split('-')[0]),
+                       int(resource.data.date.split('-')[1]),
+                       int(resource.data.date.split('-')[2])) >=
+          (request.time + duration.value(8, 'h')).date() -
+            duration.value(3, 'd');
+    }
+
     match /entries/{entryId} {
       allow get, list: if isActive() &&
         (resource.data.staffUid == request.auth.uid || isManager() || isAdmin());
@@ -145,17 +199,27 @@ service cloud.firestore {
         validEntryFields(request.resource.data) &&
         validHistory5(request.resource.data.history);
 
+      // Admin restoring a backup entry (any owner, original status).
+      allow create: if isAdmin() &&
+        validRestoreEntry(request.resource.data);
+
       // Staff/Manager may edit ONLY their own entry. Same validation as
       // create, status must reset to pending (cannot self-approve),
       // reason cleared, owner fields unchanged.
       allow update: if isStaffOrManager() &&
         resource.data.staffUid == request.auth.uid &&
+        withinEditWindow() &&
         request.resource.data.staffUid == resource.data.staffUid &&
         request.resource.data.diff(resource.data).affectedKeys()
           .hasOnly(['date', 'qtys', 'table', 'reviewer', 'reviewCount',
-            'photo', 'status', 'reason', 'history', 'updatedAt']) &&
+            'photo', 'photoHash', 'status', 'reason', 'history',
+            'updatedAt']) &&
         validEntryFields(request.resource.data) &&
         validHistory20(request.resource.data.history);
+
+      // Admin restoring/overwriting a backup entry.
+      allow update: if isAdmin() &&
+        validRestoreEntry(request.resource.data);
 
       // Manager/Admin may only change the review decision fields.
       // A Manager can never approve/reject their OWN entry; Admin can.
@@ -171,7 +235,8 @@ service cloud.firestore {
       // Admin deletes any entry; Staff delete only their own.
       // Manager cannot delete any entry, including their own.
       allow delete: if isAdmin() ||
-        (isStaff() && resource.data.staffUid == request.auth.uid);
+        (isStaff() && resource.data.staffUid == request.auth.uid &&
+         withinEditWindow());
     }
 
     // Monthly totals only, published by Manager/Admin so staff can see the
