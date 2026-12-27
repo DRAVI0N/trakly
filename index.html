@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="ms">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -12,7 +12,7 @@ document.documentElement.dataset.theme=(p==="system"?(dark?"dark":"light"):p);
 }catch(e){document.documentElement.dataset.theme="light";}})();
 </script>
 
-<title>Chakz Penjejak Jualan</title>
+<title>Chakz Sales Tracker</title>
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon-192.png" type="image/png" sizes="192x192">
 <link rel="icon" href="icon.svg" type="image/svg+xml">
@@ -437,6 +437,7 @@ html[data-theme="dark"] .warn-note,html[data-theme="amoled"] .warn-note{backgrou
     </div>
     <div class="spacer"></div>
     <div class="hero-actions">
+      <button class="ghost small" id="langBtn" type="button" aria-label="Switch language / Tukar bahasa">EN | MS</button>
       <button class="ghost small" id="themeBtn" type="button" aria-label="Tukar tema">Tema: Sistem</button>
     </div>
   </header>
@@ -513,6 +514,538 @@ html[data-theme="dark"] .warn-note,html[data-theme="amoled"] .warn-note{backgrou
   </div>
 </div>
 <section id="printReport" aria-hidden="true"></section>
+<script>
+/* ---------- Language: English default, Bahasa Melayu switchable ----------
+   Source strings in this file are Bahasa Melayu; when English is selected
+   they are translated at render time (DOM + exports + notifications).
+   Choice is saved in localStorage "traklyLang"; new users get English. */
+(function () {
+  var lang = "en";
+  try { lang = localStorage.getItem("traklyLang") || "en"; } catch (e) {}
+  if (lang !== "ms") lang = "en";
+  window.traklyLang = lang;
+  document.documentElement.lang = lang === "ms" ? "ms" : "en";
+
+  var EXACT = {
+    "Penjejak Jualan": "Sales Tracker",
+    "Rekod jualan harian": "Daily sales record",
+    "Log Masuk": "Log In", "Log Keluar": "Log Out",
+    "Tema: Sistem": "Theme: System", "Tema: Cerah": "Theme: Light",
+    "Tema: Gelap": "Theme: Dark", "Tema: AMOLED": "Theme: AMOLED",
+    "Tukar tema": "Change theme",
+    "Hidupkan pemberitahuan": "Enable notifications",
+    "Pemberitahuan hidup": "Notifications on",
+    "Pemberitahuan disekat": "Notifications blocked",
+    "Pemberitahuan tidak disokong": "Notifications not supported",
+    "Pemberitahuan dimatikan": "Notifications off",
+    "Bukti foto": "Photo proof", "Zum": "Zoom", "Tutup": "Close",
+    "Pilih julat tarikh": "Choose date range",
+    "Pilih rekod yang hendak dieksport.": "Choose which entries to export.",
+    "Dari": "From", "Hingga": "To", "Batal": "Cancel",
+    "Eksport PDF": "Export PDF", "Eksport CSV": "Export CSV",
+    "Eksport Excel": "Export Excel", "Nota": "Note",
+    "Eksport Excel (.xlsx)": "Export Excel (.xlsx)", "Eksport": "Export",
+    "Julat tarikh": "Date range", "Bahagian": "Sections",
+    "Hari Ini": "Today", "Hari ini": "Today", "Semalam": "Yesterday",
+    "Minggu Ini": "This Week", "Bulan Ini": "This Month",
+    "Bulan ini": "This month", "7 Hari Lepas": "Last 7 Days",
+    "30 Hari Lepas": "Last 30 Days", "7 hari lepas": "Last 7 days",
+    "Julat Tarikh Tersuai": "Custom Date Range",
+    "Kedudukan": "Leaderboard", "Graf": "Graphs", "Laporan": "Reports",
+    "Akaun": "Accounts", "Keselamatan": "Security",
+    "Menu & Sasaran": "Menu & Targets",
+    "Kakitangan": "Staff", "Pengurus": "Manager", "Pentadbir": "Admin",
+    "Diluluskan": "Approved", "Ditolak": "Rejected", "Menunggu": "Pending",
+    "Tarikh": "Date", "Meja": "Table", "Status": "Status",
+    "Ulasan": "Reviews", "Sasaran": "Target", "Bulan": "Month",
+    "Tempat": "Rank", "Mata": "Score", "Perubahan": "Change",
+    "Aktif": "Active", "Tidak aktif": "Inactive", "Anda": "You",
+    "Pilih": "Select", "Padam": "Delete", "Sunting": "Edit",
+    "Tolak": "Reject", "Luluskan": "Approve", "Kosongkan": "Clear",
+    "Rekod": "Entries", "Ringkasan": "Summary",
+    "Tidak dimasukkan": "Not entered",
+    "Telah dihantar": "Submitted", "Belum dihantar": "Not submitted",
+    "Semua kakitangan": "All staff", "Semua status": "All statuses",
+    "Semua tarikh": "All dates", "Cari rekod": "Search entries",
+    "Nama, meja, pengulas...": "Name, table, reviewer...",
+    "Nama pelanggan": "Customer name",
+    "Contoh: Ribeye": "Example: Ribeye",
+    "Contoh: Kerja bagus, terima kasih": "Example: Good job, thank you",
+    "Tulis nota untuk kakitangan": "Write a note for the staff",
+    "Biarkan kosong = Tidak dimasukkan": "Leave blank = Not entered",
+    "Minimum 6 aksara": "Minimum 6 characters",
+    "E-mel atau nama pengguna": "Email or username",
+    "Kata laluan": "Password",
+    "Kali pertama? Cipta akaun Pentadbir pertama": "First time? Create the first Admin account",
+    "Cipta akaun Pentadbir pertama": "Create the first Admin account",
+    "E-mel pemilik": "Owner email", "Nama anda": "Your name",
+    "Cipta kata laluan": "Create a password",
+    "Cipta akaun Pentadbir": "Create Admin account",
+    "Sahkan e-mel pemilik anda": "Verify your owner email",
+    "Saya sudah sahkan — semak semula": "I have verified — check again",
+    "Hantar semula e-mel pengesahan": "Resend verification email",
+    "Buka bukti foto dalam saiz besar": "Open photo proof full size",
+    "Pratonton bukti foto": "Photo proof preview",
+    "Bukti foto ulasan Google": "Google review photo proof",
+    "Bukti foto ulasan Google dibesarkan": "Google review photo proof enlarged",
+    "Paparan kedudukan": "Leaderboard view",
+    "Isnin": "Monday", "Selasa": "Tuesday", "Rabu": "Wednesday",
+    "Khamis": "Thursday", "Jumaat": "Friday", "Sabtu": "Saturday",
+    "Ahad": "Sunday",
+    "Januari": "January", "Februari": "February", "Mac": "March",
+    "April": "April", "Mei": "May", "Jun": "June", "Julai": "July",
+    "Ogos": "August", "September": "September", "Oktober": "October",
+    "November": "November", "Disember": "December",
+    "Chakz Penjejak Jualan": "Chakz Sales Tracker",
+    "Chak'z Penjejak Jualan": "Chak'z Sales Tracker",
+    "Rekod Jualan": "Sales Record"
+  };
+
+  /* Longest phrases first so partial words never corrupt a sentence. */
+  var PHRASES = [
+    ["Pemenang bulan lepas", "Last month's winner"],
+    ["Persediaan diperlukan: konfigurasi Firebase belum diisi. Buka", "Setup needed: Firebase configuration is not filled in yet. Open"],
+    ["dan gantikan nilai REPLACE_ME dengan konfigurasi aplikasi Web daripada Firebase Console (projek trakly-drav). Lihat REAL_SETUP.md. Tiada log masuk demo dalam versi ini.", "and replace the REPLACE_ME values with the Web app configuration from Firebase Console (project trakly-drav). See REAL_SETUP.md. There is no demo login in this version."],
+    ["Pentadbir: guna e-mel anda. Kakitangan dan Pengurus: guna nama pengguna yang Pentadbir berikan.", "Admin: use your email. Staff and Manager: use the username the Admin gave you."],
+    ["Untuk pemilik sahaja. Ini mencipta log masuk Pentadbir bagi e-mel pemilik di bawah, kemudian menghantar e-mel pengesahan. Anda mesti membuka e-mel itu dan mengesahkannya sebelum profil Pentadbir boleh dituntut. Kakitangan tidak boleh mendaftar sendiri; Pentadbir mencipta akaun kakitangan selepas log masuk.", "Owner only. This creates the Admin login for the owner email below, then sends a verification email. You must open that email and verify it before the Admin profile can be claimed. Staff cannot register themselves; the Admin creates staff accounts after logging in."],
+    ["Akaun Pentadbir anda sudah wujud tetapi e-mel pemilik belum disahkan, jadi profil Pentadbir belum boleh dituntut. Buka e-mel pengesahan yang dihantar ke alamat pemilik, ketik pautan, kemudian kembali ke sini.", "Your Admin account already exists but the owner email is not verified yet, so the Admin profile cannot be claimed. Open the verification email sent to the owner address, tap the link, then come back here."],
+    ["Akaun ini tiada profil kakitangan. Minta Pentadbir mencipta akaun anda.", "This account has no staff profile. Ask the Admin to create your account."],
+    ["Akaun anda telah dinyahaktifkan. Hubungi Pentadbir.", "Your account has been deactivated. Contact the Admin."],
+    ["Akaun anda tidak aktif. Hubungi Pentadbir.", "Your account is inactive. Contact the Admin."],
+    ["Akaun anda telah dikemas kini oleh Pentadbir.", "Your account was updated by the Admin."],
+    ["Pentadbir pertama mesti menggunakan e-mel pemilik:", "The first Admin must use the owner email:"],
+    ["Akaun Pentadbir telah dicipta. E-mel pengesahan telah dihantar ke", "Admin account created. A verification email was sent to"],
+    [". Buka e-mel itu, ketik pautan pengesahan, kemudian log masuk di sini dengan", ". Open that email, tap the verification link, then log in here with"],
+    ["e-mel dan kata laluan itu untuk menuntut profil Pentadbir.", "that email and password to claim the Admin profile."],
+    ["Akaun pemilik itu sudah wujud. Log masuk di atas dengan", "That owner account already exists. Log in above with"],
+    ["e-mel dan kata laluan pemilik. Jika e-mel belum disahkan,", "the owner email and password. If the email is not verified yet,"],
+    ["pilihan hantar semula pengesahan akan muncul selepas log masuk.", "the resend-verification option will appear after you log in."],
+    ["E-mel pengesahan dihantar semula ke", "Verification email resent to"],
+    [". Buka e-mel itu, ketik pautan, kemudian", ". Open that email, tap the link, then"],
+    ["E-mel masih belum disahkan. Buka", "Email is still not verified. Open"],
+    ["e-mel pengesahan dan ketik pautan dahulu.", "the verification email and tap the link first."],
+    ["Nama pengguna/e-mel atau kata laluan salah.", "Wrong username/email or password."],
+    ["Akaun itu sudah wujud. Sila log masuk.", "That account already exists. Please log in."],
+    ["Kata laluan mesti sekurang-kurangnya 6 aksara.", "Password must be at least 6 characters."],
+    ["Kata laluan baharu mesti sekurang-kurangnya 6 aksara.", "New password must be at least 6 characters."],
+    ["Kata laluan sementara mesti sekurang-kurangnya 6 aksara.", "Temporary password must be at least 6 characters."],
+    ["Kata laluan baharu dan pengesahan kata laluan tidak sepadan.", "New password and password confirmation do not match."],
+    ["Kata laluan anda telah ditukar. Gunakan kata laluan baharu pada log masuk seterusnya.", "Your password has been changed. Use the new password at your next login."],
+    ["Kebenaran ditolak oleh peraturan Firestore. Semak REAL_SETUP.md (peraturan sudah ditampal?).", "Permission denied by Firestore rules. Check REAL_SETUP.md (have the rules been pasted?)."],
+    ["Masalah rangkaian. Semak internet dan cuba lagi.", "Network problem. Check your internet and try again."],
+    ["Terlalu banyak percubaan. Tunggu beberapa minit dan cuba lagi.", "Too many attempts. Wait a few minutes and try again."],
+    ["Sesuatu telah berlaku.", "Something went wrong."],
+    ["Tidak dapat memuatkan Firebase. Semak internet dan firebase-config.js.", "Could not load Firebase. Check your internet and firebase-config.js."],
+    ["Kedudukan untuk kakitangan tidak dapat diterbitkan. Terbitkan peraturan Firestore terkini dahulu.", "The staff leaderboard could not be published. Publish the latest Firestore rules first."],
+    ["Tiada rekod sepadan dengan carian/tapisan ini.", "No entries match this search/filter."],
+    ["Belum ada rekod.", "No entries yet."],
+    ["Belum ada data.", "No data yet."],
+    ["Belum ada akaun kakitangan.", "No staff accounts yet."],
+    ["Belum ada akaun kakitangan atau pengurus. Cipta yang pertama di bawah.", "No staff or manager accounts yet. Create the first one below."],
+    ["Belum ada rekod diluluskan bulan ini.", "No approved entries this month yet."],
+    ["Belum ada data kakitangan. Graf akan muncul apabila akaun kakitangan dan rekod diluluskan wujud.", "No staff data yet. Graphs will appear once staff accounts and approved entries exist."],
+    ["Tiada data kakitangan dalam julat ini.", "No staff data in this range."],
+    ["Tiada data kakitangan.", "No staff data."],
+    ["Tiada rekod dalam julat tarikh ini.", "No entries in this date range."],
+    ["Semua selesai — tiada rekod menunggu untuk diluluskan.", "All caught up — no entries waiting for approval."],
+    ["Semua kakitangan telah menghantar hari ini.", "All staff have submitted today."],
+    ["Kedudukan akan muncul selepas Pengurus/Pentadbir membuka laman ini.", "The leaderboard will appear after the Manager/Admin opens this site."],
+    ["Kemajuan diluluskan anda ada di bawah.", "Your approved progress is below."],
+    ["Perbandingan akan muncul selepas Pengurus/Pentadbir membuka laman ini.", "The comparison will appear after the Manager/Admin opens this site."],
+    ["Jumlah kedudukan dikemas kini apabila Pengurus/Pentadbir membuka laman ini semula.", "Leaderboard totals update when the Manager/Admin opens this site again."],
+    ["Rekod diluluskan sahaja. Sasaran ialah bagi setiap kakitangan, setiap bulan.", "Approved entries only. Targets are per staff member, per month."],
+    ["Kedudukan Bulanan + Sasaran", "Monthly Leaderboard + Targets"],
+    ["Senarai Rekod Belum Dihantar", "Missing Entry List"],
+    ["Laporan Harian WhatsApp", "WhatsApp Daily Report"],
+    ["Salin dan tampal ke dalam kumpulan WhatsApp.", "Copy and paste into the WhatsApp group."],
+    ["Salin Laporan WhatsApp", "Copy WhatsApp Report"],
+    ["Laporan WhatsApp disalin. Tampal dalam kumpulan WhatsApp.", "WhatsApp report copied. Paste it in the WhatsApp group."],
+    ["Salinan gagal dalam pelayar ini. Pilih teks laporan di atas dan salin secara manual.", "Copy failed in this browser. Select the report text above and copy it manually."],
+    ["Perbandingan Bulan", "Month Comparison"],
+    ["Hari Terbaik dan Paling Perlahan", "Best and Slowest Day"],
+    ["Hari terbaik:", "Best day:"], ["Hari paling perlahan:", "Slowest day:"],
+    ["mata diluluskan mengikut hari", "approved points by day"],
+    ["mata diluluskan (item + ulasan).", "approved points (items + reviews)."],
+    ["(rekod anda)", "(your entries)"],
+    ["berbanding", "compared with"], ["bulan lepas", "last month"],
+    ["Jumlah:", "Total:"],
+    ["Pemenang bulan lepas —", "Last month's winner —"],
+    ["Kemenangan bersama", "Shared win"],
+    ["Sejarah pemenang:", "Winner history:"],
+    ["Mendahului bulan ini", "Leading this month"],
+    ["hari berturut-turut", "day streak"],
+    ["Mulakan rentetan anda hari ini", "Start your streak today"],
+    ["Sasaran harian ialah sasaran bulanan anda dibahagikan dengan bilangan hari dalam bulan ini. Rekod menunggu + diluluskan dikira.", "Your daily goal is your monthly target divided by the days in this month. Pending + approved entries count."],
+    ["Tiada sasaran bulanan ditetapkan", "No monthly target set"],
+    ["Sasaran harian tercapai", "Daily goal reached"],
+    ["lagi untuk mencapai sasaran hari ini", "more to reach today's goal"],
+    ["hari ini", "today"],
+    ["Tambah Rekod Hari Ini", "Add Today's Entry"],
+    ["Sunting Rekod", "Edit Entry"],
+    ["Kuantiti kosong kekal \"Tidak dimasukkan\". Taip 0 hanya jika benar-benar sifar.", "Blank quantity stays \"Not entered\". Type 0 only if it is truly zero."],
+    ["Penyimpanan akan mengembalikan rekod ini kepada Menunggu untuk kelulusan Pengurus semula.", "Saving will return this entry to Pending for Manager approval again."],
+    ["Menyunting rekod anda. Simpan perubahan akan mengembalikannya kepada Menunggu.", "Editing your entry. Saving changes will return it to Pending."],
+    ["Nombor meja", "Table number"],
+    ["Nama pengulas Google (pilihan)", "Google reviewer name (optional)"],
+    ["Ulasan Google adalah pilihan. Jika anda menambah ulasan, bukti foto adalah wajib.", "A Google review is optional. If you add a review, photo proof is required."],
+    ["Membuang nama pengulas turut membuang foto.", "Removing the reviewer name also removes the photo."],
+    ["Bukti foto ulasan Google (wajib jika ulasan ditambah)", "Google review photo proof (required if a review is added)"],
+    ["Simpan perubahan", "Save changes"], ["Simpan rekod", "Save entry"],
+    ["Batal suntingan", "Cancel editing"],
+    ["Buang foto", "Remove photo"],
+    ["Foto disimpan termampat:", "Photo saved compressed:"],
+    ["KB). Simpan rekod untuk melampirkannya.", "KB). Save the entry to attach it."],
+    ["Bukti foto sedia (", "Photo proof ready ("],
+    ["Pratonton bukti foto · ketik foto untuk zum", "Photo proof preview · tap photo to zoom"],
+    ["Ketik foto untuk melihat dalam saiz besar.", "Tap the photo to view it full size."],
+    ["Ketik foto untuk zum", "Tap photo to zoom"],
+    ["Buka bukti foto oleh", "Open photo proof by"],
+    ["Bukti foto mesti fail imej.", "Photo proof must be an image file."],
+    ["Foto terlalu besar (melebihi 12 MB). Ambil tangkapan skrin yang lebih kecil.", "Photo is too large (over 12 MB). Take a smaller screenshot."],
+    ["Foto masih terlalu besar selepas dimampatkan. Potong tangkapan skrin dan cuba lagi.", "Photo is still too large after compression. Crop the screenshot and try again."],
+    ["Tidak dapat membaca foto itu. Cuba tangkapan skrin lain.", "Could not read that photo. Try another screenshot."],
+    ["Bukti foto wajib jika anda menambah ulasan Google. Muat naik tangkapan skrin ulasan, atau buang nama pengulas.", "Photo proof is required if you add a Google review. Upload the review screenshot, or remove the reviewer name."],
+    ["Foto dibuang. Buang nama pengulas juga, atau muat naik bukti foto baharu.", "Photo removed. Remove the reviewer name too, or upload new photo proof."],
+    ["Amaran foto pendua: foto yang sama ini sudah digunakan dalam", "Duplicate photo warning: this same photo was already used in"],
+    ["Amaran foto pendua", "Duplicate photo warning"],
+    ["Foto yang sama turut digunakan oleh", "Same photo also used by"],
+    ["Simpan juga?", "Save anyway?"],
+    ["Rekod Saya", "My Entries"],
+    ["Anda boleh menyunting atau memadam rekod sendiri sehingga 3 hari. Rekod yang disunting kembali kepada Menunggu.", "You can edit or delete your own entries for up to 3 days. Edited entries return to Pending."],
+    ["Semua Rekod Kakitangan", "All Staff Entries"],
+    ["Semua Rekod (Pentadbir boleh memadam)", "All Entries (Admin can delete)"],
+    ["Dikunci: rekod lebih 3 hari tidak boleh disunting atau dipadam. Hubungi Pentadbir.", "Locked: entries older than 3 days cannot be edited or deleted. Contact the Admin."],
+    ["Dikunci: rekod lebih 3 hari tidak boleh disunting. Hubungi Pentadbir.", "Locked: entries older than 3 days cannot be edited. Contact the Admin."],
+    ["Dikunci: rekod lebih 3 hari tidak boleh dipadam. Hubungi Pentadbir.", "Locked: entries older than 3 days cannot be deleted. Contact the Admin."],
+    ["Hanya kakitangan boleh memadam rekod sendiri. Hubungi Pentadbir.", "Only staff can delete their own entries. Contact the Admin."],
+    ["Hanya Pentadbir boleh memadam rekod.", "Only the Admin can delete entries."],
+    ["Padam rekod ini? Tindakan ini tidak boleh dibatalkan.", "Delete this entry? This cannot be undone."],
+    ["Rekod itu sudah tiada.", "That entry no longer exists."],
+    ["Rekod itu sudah tiada. Tambah rekod baharu.", "That entry no longer exists. Add a new entry."],
+    ["Rekod dipadam.", "Entry deleted."],
+    ["Rekod dipadam. Jumlah kedudukan dikemas kini apabila Pengurus/Pentadbir membuka laman ini semula.", "Entry deleted. Leaderboard totals update when the Manager/Admin opens this site again."],
+    ["Rekod disimpan. Menunggu kelulusan Pengurus.", "Entry saved. Waiting for Manager approval."],
+    ["Rekod dikemas kini dan kembali kepada Menunggu. Jumlah kedudukan dikemas kini apabila Pengurus/Pentadbir membuka laman ini semula.", "Entry updated and back to Pending. Leaderboard totals update when the Manager/Admin opens this site again."],
+    ["Rekod ini sudah", "This entry is already"],
+    ["Rekod dihantar", "Entry submitted"],
+    ["Rekod baharu menunggu kelulusan", "New entry pending approval"],
+    ["menunggu kelulusan", "pending approval"],
+    ["Rekod anda sendiri — Pengurus tidak boleh meluluskan atau menolak rekod sendiri. Pentadbir mesti membuat keputusan.", "Your own entry — the Manager cannot approve or reject their own entry. The Admin must decide."],
+    ["Pengurus tidak boleh meluluskan atau menolak rekod sendiri. Pentadbir mesti membuat keputusan.", "The Manager cannot approve or reject their own entry. The Admin must decide."],
+    ["Nota untuk kakitangan (pilihan; wajib jika menolak)", "Note for staff (optional; required if rejecting)"],
+    ["Nota untuk kakitangan (pilihan, untuk kelulusan pukal)", "Note for staff (optional, for bulk approval)"],
+    ["Nota Pengurus", "Manager Note"], ["· Nota:", "· Note:"],
+    ["Nota terlalu panjang (maksimum 500 aksara).", "Note is too long (maximum 500 characters)."],
+    ["Tulis nota untuk kakitangan sebelum menolak.", "Write a note for the staff before rejecting."],
+    ["Menyimpan...", "Saving..."],
+    ["Pilih semua yang menunggu", "Select all pending"],
+    ["Kosongkan pilihan", "Clear selection"],
+    ["Luluskan semua yang menunggu", "Approve all pending"],
+    ["Luluskan yang dipilih", "Approve selected"],
+    ["dipilih", "selected"],
+    ["Tiada rekod menunggu dipilih.", "No pending entries selected."],
+    ["rekod yang menunggu?", "pending entries?"],
+    ["Luluskan semua", "Approve all"],
+    ["rekod diluluskan.", "entries approved."],
+    ["Semua selesai — tiada rekod menunggu lagi.", "All caught up — no more pending entries."],
+    ["Sejarah penuh", "Full history"],
+    ["Diluluskan oleh", "Approved by"], ["Ditolak oleh", "Rejected by"],
+    ["Disunting oleh kakitangan", "Edited by staff"],
+    ["Akaun Kakitangan dan Pengurus", "Staff and Manager Accounts"],
+    ["akaun. Kakitangan yang dinyahaktifkan tidak boleh log masuk.", "accounts. Deactivated staff cannot log in."],
+    ["Nyahaktifkan", "Deactivate"], ["Aktifkan", "Activate"],
+    ["tidak aktif dan tidak boleh log masuk.", "is inactive and cannot log in."],
+    ["Anda tidak boleh menyahaktifkan atau menurunkan peranan sendiri.", "You cannot deactivate or demote yourself."],
+    ["Cipta Akaun", "Create Account"],
+    ["Kakitangan tidak mendaftar sendiri. Anda mencipta log masuk mereka di sini.", "Staff do not register themselves. You create their logins here."],
+    ["Nama penuh", "Full name"],
+    ["Nama pengguna (untuk log masuk)", "Username (for login)"],
+    ["Peranan", "Role"], ["Kata laluan sementara", "Temporary password"],
+    ["Berikan kata laluan ini kepada kakitangan. Kakitangan tidak boleh menukar kata laluan sendiri. Pentadbir tidak boleh menukar kata laluan orang lain dalam versi percuma ini.", "Give this password to the staff member. Staff cannot change their own password. The Admin cannot change another person's password in this free version."],
+    ["Cipta akaun", "Create account"],
+    ["Akaun dicipta:", "Account created:"],
+    ["nama pengguna:", "username:"], ["(nama pengguna:", "(username:"],
+    ["· nama pengguna:", "· username:"],
+    ["). Berikan kata laluan sementara kepada mereka.", "). Give them the temporary password."],
+    ["Tulis nama penuh dahulu.", "Write the full name first."],
+    ["Nama pengguna mesti sekurang-kurangnya 3 aksara: huruf, nombor, titik, sengkang atau garis bawah.", "Username must be at least 3 characters: letters, numbers, dots, hyphens or underscores."],
+    ["Nama pengguna itu sudah wujud.", "That username already exists."],
+    ["Profil akaun tidak dapat disimpan (", "Account profile could not be saved ("],
+    ["Log masuk itu telah dibuang semula — betulkan masalah dan cuba lagi.", "That login was removed again — fix the problem and try again."],
+    ["AMARAN: log masuk itu tidak dapat dibuang; padam nama pengguna", "WARNING: that login could not be removed; delete username"],
+    ["dalam Firebase Console > Authentication.", "in Firebase Console > Authentication."],
+    ["Item Menu", "Menu Items"],
+    ["Item baharu akan terus muncul dalam borang rekod kakitangan.", "New items will appear straight away in the staff entry form."],
+    ["Item menu baharu", "New menu item"],
+    ["Tambah item menu", "Add menu item"],
+    ["Tulis nama item menu dahulu.", "Write the menu item name first."],
+    ["Item menu itu sudah wujud.", "That menu item already exists."],
+    ["Ia kini muncul dalam borang rekod kakitangan.", "It now appears in the staff entry form."],
+    ["Sasaran Bulanan (setiap kakitangan)", "Monthly Targets (per staff member)"],
+    ["Kemajuan kedudukan diukur berdasarkan sasaran ini.", "Leaderboard progress is measured against these targets."],
+    ["sasaran bulanan", "monthly target"],
+    ["Google Reviews — sasaran bulanan", "Google Reviews — monthly target"],
+    ["Google Reviews — sasaran", "Google Reviews — target"],
+    ["Simpan sasaran", "Save targets"],
+    ["Sasaran bulanan disimpan.", "Monthly targets saved."],
+    ["Sasaran Setiap Kakitangan", "Per-Staff Targets"],
+    ["Biarkan kotak kosong untuk menggunakan sasaran umum. Kotak yang diisi menjadi sasaran khas untuk orang ini sahaja.", "Leave a box blank to use the general target. A filled box becomes a special target for this person only."],
+    ["Simpan sasaran kakitangan", "Save staff targets"],
+    ["Kosongkan sasaran khas", "Clear special targets"],
+    ["Pilih kakitangan dahulu.", "Choose a staff member first."],
+    ["Hanya Pentadbir boleh menetapkan sasaran kakitangan.", "Only the Admin can set staff targets."],
+    ["Sasaran disimpan untuk", "Targets saved for"],
+    ["kini menggunakan sasaran umum.", "now uses the general target."],
+    ["Umum:", "General:"],
+    ["— sasaran", "— target"], ["· Sasaran", "· Target"],
+    ["—  Sasaran", "—  Target"], ["Sasaran ", "Target "],
+    ["daripada sasaran", "of target"],
+    ["Tukar Kata Laluan Saya", "Change My Password"],
+    ["Hanya anda boleh menukar kata laluan anda sendiri.", "Only you can change your own password."],
+    ["Kata laluan semasa", "Current password"],
+    ["Kata laluan baharu", "New password"],
+    ["Sahkan kata laluan baharu", "Confirm new password"],
+    ["Tukar kata laluan", "Change password"],
+    ["Eksport fail Excel profesional (helaian Ringkasan + Rekod), CSV, atau laporan PDF dengan kedudukan, graf dan butiran penuh. Anda akan memilih julat tarikh dahulu.", "Export a professional Excel file (Summary + Entries sheets), CSV, or a PDF report with leaderboard, graphs and full details. You will choose a date range first."],
+    ["PDF: pada skrin cetakan pilih", "PDF: on the print screen choose"],
+    ["Simpan sebagai PDF", "Save as PDF"],
+    ["Pilih Simpan sebagai PDF pada skrin cetakan.", "Choose Save as PDF on the print screen."],
+    ["Pilih tarikh Dari dan Hingga yang sah.", "Choose valid From and To dates."],
+    ["Excel akan merangkumi helaian Ringkasan (jumlah, kedudukan, graf) dan helaian Rekod bagi julat ini.", "Excel will include a Summary sheet (totals, leaderboard, graphs) and an Entries sheet for this range."],
+    ["CSV akan merangkumi rekod dalam julat ini.", "CSV will include entries in this range."],
+    ["Laporan PDF akan merangkumi ringkasan, kedudukan, graf dan butiran rekod bagi julat ini.", "The PDF report will include the summary, leaderboard, graphs and entry details for this range."],
+    ["Excel dieksport untuk", "Excel exported for"],
+    ["CSV dieksport untuk", "CSV exported for"],
+    ["(helaian Ringkasan + Rekod).", "(Summary + Entries sheets)."],
+    ["Ringkasan (diluluskan)", "Summary (approved)"],
+    ["Kedudukan dan graf mengira rekod diluluskan sahaja.", "Leaderboard and graphs count approved entries only."],
+    ["Dijana pada", "Generated on"],
+    ["Butiran Rekod", "Entry Details"],
+    ["Pengulas Google", "Google Reviewer"],
+    ["Bilangan ulasan", "Review count"],
+    ["Bukti foto tidak disertakan dalam PDF ini.", "Photo proof is not included in this PDF."],
+    ["Buka rekod di laman web untuk melihat foto ulasan.", "Open the entry on the website to see the review photo."],
+    ["JUMLAH (diluluskan)", "TOTAL (approved)"],
+    ["Graf (mengikut item)", "Graphs (by item)"],
+    ["Chak'z Penjejak Jualan — Laporan Jualan", "Chak'z Sales Tracker — Sales Report"],
+    ["Chak'z Penjejak Jualan — Rekod", "Chak'z Sales Tracker — Entries"],
+    ["Muka surat", "Page"], ["daripada", "of"],
+    ["Sandaran dan Pemulihan", "Backup and Restore"],
+    ["Muat turun sandaran JSON penuh (rekod dengan foto, tetapan, profil kakitangan tanpa kata laluan, kedudukan). Pemulihan digabungkan mengikut ID rekod.", "Download a full JSON backup (entries with photos, settings, staff profiles without passwords, leaderboard). Restore merges by entry ID."],
+    ["Muat turun sandaran", "Download backup"],
+    ["Pulihkan daripada fail sandaran", "Restore from a backup file"],
+    ["Jika rekod sudah wujud", "If an entry already exists"],
+    ["Langkau yang sedia ada (tambah rekod baharu sahaja; tetapan, profil, kedudukan tidak diubah)", "Skip existing (add new entries only; settings, profiles, leaderboard unchanged)"],
+    ["Gantikan rekod sedia ada", "Replace existing entries"],
+    ["Turut gunakan perubahan profil kakitangan di bawah (peranan/aktif/nama)", "Also apply the staff profile changes below (role/active/name)"],
+    ["Turut gunakan perubahan tetapan di bawah (item menu/sasaran)", "Also apply the settings changes below (menu items/targets)"],
+    ["Turut gantikan bulan kedudukan daripada sandaran ini", "Also replace leaderboard months from this backup"],
+    ["Pulihkan sandaran", "Restore backup"],
+    ["Hanya Pentadbir boleh memuat turun sandaran.", "Only the Admin can download a backup."],
+    ["Hanya Pentadbir boleh memulihkan sandaran.", "Only the Admin can restore a backup."],
+    ["Sandaran dimuat turun:", "Backup downloaded:"],
+    ["rekod. Simpan fail ini dengan selamat — ia mengandungi bukti foto.", "entries. Keep this file safe — it contains photo proof."],
+    ["Pilih fail sandaran dahulu.", "Choose a backup file first."],
+    ["Fail sandaran bukan data JSON yang sah.", "The backup file is not valid JSON data."],
+    ["Ini bukan fail sandaran Chakz Penjejak Jualan.", "This is not a Chakz Sales Tracker backup file."],
+    ["Fail sandaran tiada senarai rekod.", "The backup file has no entry list."],
+    ["Fail sandaran terlalu besar (melebihi 5000 rekod).", "The backup file is too large (over 5000 entries)."],
+    ["Tidak dapat membaca fail sandaran itu. Pilih fail JSON yang dimuat turun dari sini.", "Could not read that backup file. Choose a JSON file downloaded from here."],
+    ["Sandaran daripada", "Backup from"],
+    ["tarikh tidak diketahui", "unknown date"],
+    ["sudah wujud,", "already exist,"],
+    ["baharu).", "new)."],
+    ["Mod langkau: hanya rekod baharu ditambah. Rekod sedia ada, tetapan,", "Skip mode: only new entries are added. Existing entries, settings,"],
+    ["profil kakitangan dan kedudukan tidak diubah.", "staff profiles and leaderboard are unchanged."],
+    ["Mod ganti: rekod sedia ada digantikan. Tetapan, profil", "Replace mode: existing entries are replaced. Settings, profiles"],
+    ["dan kedudukan berubah HANYA jika anda menanda kotak di bawah.", "and leaderboard change ONLY if you tick the boxes below."],
+    ["Perubahan profil dalam sandaran ini:", "Profile changes in this backup:"],
+    ["Perubahan tetapan dalam sandaran ini:", "Settings changes in this backup:"],
+    ["Bulan kedudukan dalam sandaran ini:", "Leaderboard months in this backup:"],
+    ["tiada.", "none."],
+    [": tiada akaun log masuk sekarang — TIDAK akan dicipta", ": no login account now — will NOT be created"],
+    [": profil Pentadbir anda sendiri — tidak akan diubah oleh pemulihan", ": your own Admin profile — will not be changed by restore"],
+    ["nama pengguna", "username"], ["peranan", "role"], ["aktif", "active"],
+    ["item menu", "menu items"], ["sasaran setiap kakitangan akan digantikan", "per-staff targets will be replaced"],
+    ["Pulihkan sandaran ini dalam mod GANTI? Rekod sedia ada akan", "Restore this backup in REPLACE mode? Existing entries will be"],
+    ["Pulihkan sandaran ini dalam mod LANGKAU? Hanya rekod baharu akan ditambah.", "Restore this backup in SKIP mode? Only new entries will be added."],
+    ["Rekod sedia ada, tetapan, profil kakitangan dan kedudukan", "Existing entries, settings, staff profiles and leaderboard"],
+    ["tidak akan diubah.", "will not be changed."],
+    ["Perubahan profil kakitangan AKAN digunakan.", "Staff profile changes WILL be applied."],
+    ["Profil kakitangan TIDAK akan berubah.", "Staff profiles will NOT change."],
+    ["Perubahan tetapan AKAN digunakan.", "Settings changes WILL be applied."],
+    ["Tetapan TIDAK akan berubah.", "Settings will NOT change."],
+    ["Bulan kedudukan AKAN digantikan.", "Leaderboard months WILL be replaced."],
+    ["Kedudukan TIDAK akan berubah.", "Leaderboard will NOT change."],
+    ["Pemulihan sandaran selesai (mod", "Backup restore complete (mode"],
+    ["rekod baharu ditambah,", "new entries added,"],
+    ["profil kakitangan dikemas kini,", "staff profiles updated,"],
+    ["bulan kedudukan digantikan:", "leaderboard months replaced:"],
+    ["Anda akan dimaklumkan apabila rekod baharu menunggu kelulusan.", "You will be notified when a new entry is pending approval."],
+    ["Anda akan dimaklumkan apabila rekod anda diluluskan atau ditolak.", "You will be notified when your entry is approved or rejected."],
+    ["Benarkan pemberitahuan untuk laman ini dalam tetapan pelayar, kemudian cuba lagi.", "Allow notifications for this site in your browser settings, then try again."],
+    ["Pelayar ini tidak boleh menunjukkan pemberitahuan.", "This browser cannot show notifications."],
+    ["Ketik Hidupkan pemberitahuan untuk menghidupkannya semula.", "Tap Enable notifications to turn them back on."],
+    ["rekod menunggu penyegerakan (luar talian)", "entries waiting to sync (offline)"],
+    ["Menunggu segerak", "Waiting to sync"],
+    ["Padam rekod dalam giliran", "Delete queued entry"],
+    ["Rekod luar talian dalam giliran dipadam.", "Queued offline entry deleted."],
+    ["Tiada internet. Rekod disimpan dalam telefon ini dan akan dihantar secara automatik apabila internet kembali.", "No internet. The entry is saved on this phone and will be sent automatically when internet returns."],
+    ["Tidak dapat menghubungi pelayan. Rekod disimpan dalam telefon ini dan akan dihantar secara automatik.", "Could not reach the server. The entry is saved on this phone and will be sent automatically."],
+    ["Storan telefon penuh, rekod luar talian tidak dapat disimpan. Kosongkan ruang atau buang foto.", "Phone storage is full, the offline entry could not be saved. Free up space or remove the photo."],
+    ["rekod luar talian telah dihantar. Menunggu kelulusan Pengurus.", "offline entries sent. Waiting for Manager approval."],
+    ["rekod dalam giliran sudah ada di pelayan dan tidak diubah.", "queued entries were already on the server and were not changed."],
+    ["rekod dalam giliran tidak dihantar semula kerana salinan di pelayan sudah tiada (dipadam). Tambah semula jika masih diperlukan.", "queued entries were not resent because the server copy is gone (deleted). Add them again if still needed."],
+    ["— kuantiti mesti nombor bulat dari 0 hingga 10000.", "— quantity must be a whole number from 0 to 10000."],
+    ["— kuantiti", "— quantity"],
+    ["Nama pengulas terlalu panjang (maksimum 200 aksara).", "Reviewer name is too long (maximum 200 characters)."],
+    ["Nombor meja terlalu panjang (maksimum 20 aksara).", "Table number is too long (maximum 20 characters)."],
+    ["Memaparkan", "Showing"], ["rekod.", "entries."],
+    ["telah menghantar untuk tarikh ini.", "have submitted for this date."],
+    ["— belum menghantar.", "— not submitted yet."],
+    ["kakitangan tidak memasukkan", "staff not entered"],
+    ["Jumlah diluluskan anda", "Your approved total"],
+    ["Tidak boleh memilih rekod sendiri", "Cannot select your own entry"],
+    ["Pilih rekod oleh", "Select entry by"],
+    ["Kembangkan", "Expand"], ["Kecilkan", "Minimise"],
+    ["Bulan Ini (", "This Month ("], ["Hari Ini (", "Today ("],
+    ["Minggu Ini (", "This Week ("], ["Semalam (", "Yesterday ("],
+    ["7 Hari Lepas (", "Last 7 Days ("], ["30 Hari Lepas (", "Last 30 Days ("],
+    ["Julat Tarikh Tersuai (", "Custom Date Range ("],
+    [">Tempat<", ">Rank<"], [">Mata<", ">Score<"],
+    ["hingga", "to"]
+  ];
+
+  PHRASES.sort(function (a, b) { return b[0].length - a[0].length; });
+  var MONTHS_MS = ["Januari","Februari","Mac","April","Mei","Jun","Julai",
+    "Ogos","September","Oktober","November","Disember"];
+  var MONTHS_EN = ["January","February","March","April","May","June","July",
+    "August","September","October","November","December"];
+
+  function tr(text) {
+    if (lang !== "en" || text == null) return text;
+    var s = String(text);
+    if (!s.trim()) return s;
+    var lead = s.match(/^\s*/)[0], trail = s.match(/\s*$/)[0];
+    var core = s.trim();
+    if (Object.prototype.hasOwnProperty.call(EXACT, core))
+      return lead + EXACT[core] + trail;
+    var out = core;
+    for (var i = 0; i < PHRASES.length; i++) {
+      if (out.indexOf(PHRASES[i][0]) !== -1)
+        out = out.split(PHRASES[i][0]).join(PHRASES[i][1]);
+    }
+    for (var m = 0; m < 12; m++)
+      out = out.split(MONTHS_MS[m]).join(MONTHS_EN[m]);
+    /* Standalone labels inside sentences */
+    out = out.replace(/\bPenjejak Jualan\b/g, "Sales Tracker")
+      .replace(/\bRekod Jualan\b/g, "Sales Record")
+      .replace(/\bTidak dimasukkan\b/g, "Not entered")
+      .replace(/\bMeja\b/g, "Table")
+      .replace(/\bKakitangan\b/g, "Staff")
+      .replace(/\bkakitangan\b/g, "staff")
+      .replace(/\bPengurus\b/g, "Manager")
+      .replace(/\bPentadbir\b/g, "Admin")
+      .replace(/\bDiluluskan\b/g, "Approved")
+      .replace(/\bDitolak\b/g, "Rejected")
+      .replace(/\bdiluluskan\b/g, "approved")
+      .replace(/\bditolak\b/g, "rejected")
+      .replace(/\bMenunggu\b/g, "Pending")
+      .replace(/\bmenunggu\b/g, "pending")
+      .replace(/\bKedudukan\b/g, "Leaderboard")
+      .replace(/\bkedudukan\b/g, "leaderboard")
+      .replace(/\bSasaran\b/g, "Target")
+      .replace(/\bsasaran\b/g, "target")
+      .replace(/\bUlasan\b/g, "Reviews")
+      .replace(/\bTarikh\b/g, "Date")
+      .replace(/\btarikh\b/g, "date")
+      .replace(/\bGraf\b/g, "Graphs")
+      .replace(/\bLaporan\b/g, "Reports")
+      .replace(/\bAkaun\b/g, "Accounts")
+      .replace(/\bKeselamatan\b/g, "Security")
+      .replace(/Semua selesai/g, "All caught up")
+      .replace(/\bRekod\b/g, "Entry")
+      .replace(/\brekod\b/g, "entry");
+    return lead + out + trail;
+  }
+  window.traklyTr = tr;
+
+  /* Confirm dialogs follow the selected language too. */
+  var nativeConfirm = window.confirm.bind(window);
+  window.confirm = function (msg) { return nativeConfirm(tr(msg)); };
+
+  function translateNode(root) {
+    if (lang !== "en" || !root) return;
+    var walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, {
+      acceptNode: function (n) {
+        var p = n.parentNode;
+        if (!p || /^(SCRIPT|STYLE|TEXTAREA)$/.test(p.nodeName))
+          return NodeFilter.FILTER_REJECT;
+        return n.nodeValue.trim() ? NodeFilter.FILTER_ACCEPT
+          : NodeFilter.FILTER_REJECT;
+      }
+    });
+    var nodes = [], n;
+    while ((n = walker.nextNode())) nodes.push(n);
+    nodes.forEach(function (node) {
+      var t = tr(node.nodeValue);
+      if (t !== node.nodeValue) node.nodeValue = t;
+    });
+    var els = root.querySelectorAll ?
+      root.querySelectorAll("[placeholder],[aria-label],[title],[alt]") : [];
+    els.forEach(function (el) {
+      ["placeholder", "aria-label", "title", "alt"].forEach(function (a) {
+        if (el.hasAttribute(a)) {
+          var v = el.getAttribute(a), t = tr(v);
+          if (t !== v) el.setAttribute(a, t);
+        }
+      });
+    });
+  }
+
+  function applyLang() {
+    document.title = lang === "ms" ? "Chakz Penjejak Jualan"
+      : "Chakz Sales Tracker";
+    var btn = document.getElementById("langBtn");
+    if (btn) {
+      btn.textContent = lang === "ms" ? "MS | EN" : "EN | MS";
+      btn.setAttribute("aria-label",
+        lang === "ms" ? "Tukar bahasa / Switch language"
+                      : "Switch language / Tukar bahasa");
+      btn.title = lang === "ms" ? "Bahasa Melayu — ketik untuk English"
+                                : "English — tap for Bahasa Melayu";
+    }
+    translateNode(document.body);
+  }
+  window.traklyApplyLang = applyLang;
+
+  var langBtn = document.getElementById("langBtn");
+  if (langBtn) langBtn.addEventListener("click", function () {
+    try {
+      localStorage.setItem("traklyLang", lang === "ms" ? "en" : "ms");
+    } catch (e) {}
+    location.reload();
+  });
+
+  applyLang();
+  if (lang === "en" && window.MutationObserver) {
+    var queued = false;
+    var observer = new MutationObserver(function () {
+      if (queued) return;
+      queued = true;
+      requestAnimationFrame(function () {
+        queued = false;
+        observer.disconnect();
+        translateNode(document.body);
+        observer.observe(document.body,
+          { childList: true, subtree: true, characterData: true });
+      });
+    });
+    observer.observe(document.body,
+      { childList: true, subtree: true, characterData: true });
+  }
+})();
+</script>
 <script>
 (function(){
   var order=["system","light","dark","amoled"];
@@ -689,25 +1222,36 @@ function esc(x) {
 }
 function fmtDateMY(iso) {
   const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(iso || ""));
-  return m ? m[3] + "/" + m[2] + "/" + m[1] : String(iso || "");
+  if (!m) return String(iso || "");
+  const en = window.traklyLang !== "ms";
+  const months = en ? ["Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"]
+    : ["Januari","Februari","Mac","April","Mei","Jun","Julai","Ogos","September","Oktober","November","Disember"];
+  return Number(m[3]) + " " + months[Number(m[2]) - 1] + " " + m[1];
 }
 function statusLabel(status) {
-  return status === "approved" ? "Diluluskan"
-    : status === "rejected" ? "Ditolak" : "Menunggu";
+  const en = window.traklyLang !== "ms";
+  return status === "approved" ? (en ? "Approved" : "Diluluskan")
+    : status === "rejected" ? (en ? "Rejected" : "Ditolak")
+    : (en ? "Pending" : "Menunggu");
 }
 function managerNoteOf(e) {
   return String((e && (e.managerNote || e.reason)) || "").trim();
 }
 function roleLabelText(role) {
-  return role === "admin" ? "Pentadbir"
-    : role === "manager" ? "Pengurus" : "Kakitangan";
+  const en = window.traklyLang !== "ms";
+  return role === "admin" ? (en ? "Admin" : "Pentadbir")
+    : role === "manager" ? (en ? "Manager" : "Pengurus")
+    : (en ? "Staff" : "Kakitangan");
 }
 function historyLineMY(h) {
+  const en = window.traklyLang !== "ms";
   return String(h || "")
-    .replace(/^Approved by /, "Diluluskan oleh ")
-    .replace(/^Rejected by /, "Ditolak oleh ")
-    .replace(/^Edited by staff /, "Disunting oleh kakitangan ")
-    .replace(/(\d{4})-(\d{2})-(\d{2})/g, "$3/$2/$1");
+    .replace(/^(Approved by|Diluluskan oleh) /, en ? "Approved by " : "Diluluskan oleh ")
+    .replace(/^(Rejected by|Ditolak oleh) /, en ? "Rejected by " : "Ditolak oleh ")
+    .replace(/^(Edited by staff|Disunting oleh kakitangan) /,
+      en ? "Edited by staff " : "Disunting oleh kakitangan ")
+    .replace(/(\d{4})-(\d{2})-(\d{2})/g, (x, y, mo, d) => fmtDateMY(y + "-" + mo + "-" + d))
+    .replace(/(\d{2})\/(\d{2})\/(\d{4})/g, (x, d, mo, y) => fmtDateMY(y + "-" + mo + "-" + d));
 }
 function setMsg(t, err) {
   const el = $("appMsg"); el.textContent = t || "";
@@ -781,6 +1325,7 @@ function showToast(title, body, section) {
   if (notifyEnabled) beep();
 }
 async function browserNotify(title, body, tag, section) {
+  title = window.traklyTr(title); body = window.traklyTr(body);
   showToast(title, body, section);
   if (!notifyEnabled || !("Notification" in window) ||
       Notification.permission !== "granted") return;
@@ -834,7 +1379,7 @@ function updateNotifyButton() {
 }
 function updatePendingTitle() {
   const pending = pendingApprovalCount();
-  document.title = (pending ? "(" + pending + ") " : "") + "Chakz Penjejak Jualan";
+  document.title = (pending ? "(" + pending + ") " : "") + window.traklyTr("Chakz Penjejak Jualan");
 }
 
 /* ---------- Daily goal + streak ---------- */
@@ -917,7 +1462,7 @@ async function onAuthChanged(user) {
   if (!user) {
     entriesPrimed = false; seenEntryState = new Map();
     winnerAggUnsubs.forEach(u => u()); winnerAggUnsubs = []; winnerAggs = {};
-    document.title = "Chakz Penjejak Jualan";
+    document.title = window.traklyTr("Chakz Penjejak Jualan");
     if (boardAggUnsub) { boardAggUnsub(); boardAggUnsub = null; }
     session = null;
     $("appView").classList.add("hidden");
@@ -1765,8 +2310,11 @@ function entryCard(e, role) {
 }
 
 function monthLabel(month) {
-  const names = ["Januari","Februari","Mac","April","Mei","Jun","Julai",
-    "Ogos","September","Oktober","November","Disember"];
+  const names = window.traklyLang === "ms"
+    ? ["Januari","Februari","Mac","April","Mei","Jun","Julai",
+       "Ogos","September","Oktober","November","Disember"]
+    : ["January","February","March","April","May","June","July",
+       "August","September","October","November","December"];
   return names[Number(month.slice(5, 7)) - 1] + " " + month.slice(0, 4);
 }
 function winnerBannerHTML() {
@@ -2007,7 +2555,7 @@ function reportText(date) {
   reviewRows.forEach((r, i) => {
     out += (i + 1) + ") " + r.name + " x" + r.count + "\n";
   });
-  return out.trim();
+  return window.traklyTr(out.trim());
 }
 function whatsappHTML() {
   return '<div class="card" data-group="reports"><h2>Laporan Harian WhatsApp</h2>' +
@@ -2199,7 +2747,7 @@ function printReportHTML(range) {
     "</tbody></table>" +
     '<p class="pr-note">Bukti foto tidak disertakan dalam PDF ini. ' +
     "Buka rekod di laman web untuk melihat foto ulasan.</p>";
-  return html;
+  return window.traklyTr(html);
 }
 function exportCSV(range) {
   const q = v => '"' + String(v == null ? "" : v).replace(/"/g, '""') + '"';
@@ -2213,10 +2761,10 @@ function exportCSV(range) {
                statusLabel(e.status), managerNoteOf(e)])
       .map(q).join(","));
   });
-  const blob = new Blob([lines.join("\n")], { type: "text/csv" });
+  const blob = new Blob([window.traklyTr(lines.join("\n"))], { type: "text/csv" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
-  a.download = "chakz-jualan-" + range.start + "-hingga-" + range.end + ".csv";
+  a.download = (window.traklyLang === "ms" ? "chakz-jualan-" + range.start + "-hingga-" : "chakz-sales-" + range.start + "-to-") + range.end + ".csv";
   a.click();
   URL.revokeObjectURL(a.href);
   setMsg("CSV dieksport untuk " + range.label + ".");
@@ -2424,8 +2972,8 @@ function xlsxSheetXML(rows, widths, opts) {
       merges.map(m => '<mergeCell ref="' + m + '"/>').join('') + '</mergeCells>';
   xml += '<pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/>' +
     '<pageMargins left="0.35" right="0.35" top="0.5" bottom="0.5" header="0.25" footer="0.25"/>' +
-    '<headerFooter><oddHeader>&amp;C&amp;"Calibri,Bold"Chak\'z Penjejak Jualan</oddHeader>' +
-    '<oddFooter>&amp;CMuka surat &amp;P daripada &amp;N&amp;R' + xlsxEsc(opts.footerRight || '') +
+    '<headerFooter><oddHeader>&amp;C&amp;"Calibri,Bold"' + xlsxEsc(window.traklyTr("Chak'z Penjejak Jualan")) + '</oddHeader>' +
+    '<oddFooter>&amp;C' + xlsxEsc(window.traklyTr("Muka surat")) + ' &amp;P ' + xlsxEsc(window.traklyTr("daripada")) + ' &amp;N&amp;R' + xlsxEsc(window.traklyTr(opts.footerRight || '')) +
     '</oddFooter></headerFooter></worksheet>';
   return xml;
 }
@@ -2460,7 +3008,7 @@ function buildExcelWorkbook(range) {
     .concat([{ key: 'reviews', label: 'Google Reviews',
       target: Number(appConfig.targets.reviews) || 0 }]);
   const nCols = Math.max(7, items.length + 5);  // room for all KPI boxes
-  const C = (v, s, span) => ({ v, s, span });
+  const C = (v, s, span) => ({ v: typeof v === "string" ? window.traklyTr(v) : v, s, span });
   /* ---------- Sheet 1: Summary ---------- */
   const sRows = [];
   sRows.push({ h: 32, cells: [C("Chak'z Penjejak Jualan — Laporan Jualan", XS.title, nCols)] });
@@ -2608,10 +3156,10 @@ function buildExcelWorkbook(range) {
       '<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" ' +
       'xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">' +
       '<workbookPr/><bookViews><workbookView activeTab="0"/></bookViews>' +
-      '<sheets><sheet name="Ringkasan" sheetId="1" r:id="rId1"/>' +
-      '<sheet name="Rekod" sheetId="2" r:id="rId2"/></sheets>' +
+      '<sheets><sheet name="' + (window.traklyLang === "ms" ? "Ringkasan" : "Summary") + '" sheetId="1" r:id="rId1"/>' +
+      '<sheet name="' + (window.traklyLang === "ms" ? "Rekod" : "Entries") + '" sheetId="2" r:id="rId2"/></sheets>' +
       '<definedNames>' +
-      '<definedName name="_xlnm.Print_Titles" localSheetId="1">Rekod!$1:$4</definedName>' +
+      '<definedName name="_xlnm.Print_Titles" localSheetId="1">' + (window.traklyLang === "ms" ? "Rekod" : "Entries") + '!$1:$4</definedName>' +
       '</definedNames></workbook>' },
     { name: 'xl/_rels/workbook.xml.rels', text:
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
@@ -2627,7 +3175,7 @@ function buildExcelWorkbook(range) {
       '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' +
       '<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" ' +
       'xmlns:dc="http://purl.org/dc/elements/1.1/">' +
-      '<dc:title>Chak\'z Penjejak Jualan — ' + xlsxEsc(range.label) + '</dc:title>' +
+      '<dc:title>' + xlsxEsc(window.traklyTr("Chak'z Penjejak Jualan — " + range.label)) + '</dc:title>' +
       '<dc:creator>Chakz Ayer 8</dc:creator></cp:coreProperties>' }
   ];
   return xlsxZipStore(files);
@@ -2638,7 +3186,7 @@ function exportExcel(range) {
     'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = 'chakz-jualan-' + range.start + '-hingga-' + range.end + '.xlsx';
+  a.download = (window.traklyLang === 'ms' ? 'chakz-jualan-' + range.start + '-hingga-' : 'chakz-sales-' + range.start + '-to-') + range.end + '.xlsx';
   a.click();
   URL.revokeObjectURL(a.href);
   setMsg('Excel dieksport untuk ' + range.label +
@@ -3602,7 +4150,7 @@ $("dashboard").addEventListener("click", async ev => {
         { type: "application/json" });
       const a = document.createElement("a");
       a.href = URL.createObjectURL(blob);
-      a.download = "chakz-sandaran-" + todayISO() + ".json";
+      a.download = (window.traklyLang === "ms" ? "chakz-sandaran-" : "chakz-backup-") + todayISO() + ".json";
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 4000);
       setMsg("Sandaran dimuat turun: " + backup.entries.length +
