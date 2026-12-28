@@ -4014,8 +4014,8 @@ function todayGoalHTML(mine) {
     item("Google Reviews", t.reviews || 0, targetFor(session.uid, "reviews")) +
     "</div></div>";
 }
-const TABLE_QUICK = [...Array.from({ length: 23 }, (_, i) => String(i + 1)),
-  "TA1", "TA2", "TA3"];
+const TABLE_QUICK = ["TA1", "TA2", "TA3",
+  ...Array.from({ length: 23 }, (_, i) => String(i + 1))];
 function tableQuickHTML(current) {
   const cur = String(current || "").trim();
   const sel = TABLE_QUICK.includes(cur) ? cur : "";
