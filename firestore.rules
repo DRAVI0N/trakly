@@ -258,6 +258,65 @@ service cloud.firestore {
          withinEditWindow());
     }
 
+    // Off day requests: staff submit their OWN request (pending only,
+    // never self-approve), Manager/Admin approve or reject. Only an
+    // APPROVED off day affects Missing list / streak / reports.
+    // Doc id is bound to date + staffUid so one request per staff/day.
+    function validOffdayRequest(d, id) {
+      return d.keys().hasOnly(['date', 'staffUid', 'staffName', 'status',
+          'decidedBy', 'createdAt', 'updatedAt']) &&
+        d.keys().hasAll(['date', 'staffUid', 'staffName', 'status',
+          'decidedBy']) &&
+        d.date is string &&
+        d.date.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$') &&
+        int(d.date.split('-')[1]) >= 1 && int(d.date.split('-')[1]) <= 12 &&
+        int(d.date.split('-')[2]) >= 1 && int(d.date.split('-')[2]) <= 31 &&
+        d.staffUid == request.auth.uid &&
+        d.staffName == myDoc().name &&
+        d.status == 'pending' &&
+        d.decidedBy == '' &&
+        id == d.date + '_' + d.staffUid &&
+        (!('createdAt' in d) || d.createdAt is timestamp) &&
+        (!('updatedAt' in d) || d.updatedAt is timestamp);
+    }
+    function offdayTargetIsStaff(uid) {
+      return exists(/databases/$(database)/documents/users/$(uid)) &&
+        get(/databases/$(database)/documents/users/$(uid)).data.role == 'staff';
+    }
+    match /offdays/{offdayId} {
+      // Staff read only their own requests; Manager/Admin read all.
+      allow get, list: if isActive() &&
+        (isManager() || isAdmin() ||
+         resource.data.staffUid == request.auth.uid);
+      // Staff create only their own PENDING request.
+      allow create: if isStaff() &&
+        validOffdayRequest(request.resource.data, offdayId);
+      // Staff re-request after rejection (or touch own pending):
+      // back to pending, decision cleared, same date/owner. An
+      // approved request can never be changed by the staff member.
+      allow update: if isStaff() &&
+        resource.data.staffUid == request.auth.uid &&
+        resource.data.status in ['pending', 'rejected'] &&
+        request.resource.data.date == resource.data.date &&
+        request.resource.data.staffUid == resource.data.staffUid &&
+        validOffdayRequest(request.resource.data, offdayId);
+      // Manager/Admin decision only: status + decidedBy + updatedAt.
+      // Nobody approves/rejects their own request; target must be staff.
+      allow update: if (isManager() || isAdmin()) &&
+        resource.data.staffUid != request.auth.uid &&
+        offdayTargetIsStaff(resource.data.staffUid) &&
+        request.resource.data.diff(resource.data).affectedKeys()
+          .hasOnly(['status', 'decidedBy', 'updatedAt']) &&
+        request.resource.data.status in ['approved', 'rejected'] &&
+        request.resource.data.decidedBy == myDoc().name &&
+        (!('updatedAt' in request.resource.data) ||
+          request.resource.data.updatedAt is timestamp);
+      // Staff cancel own pending request; Admin deletes any.
+      allow delete: if isAdmin() ||
+        (isStaff() && resource.data.staffUid == request.auth.uid &&
+         resource.data.status == 'pending');
+    }
+
     // Monthly totals only, published by Manager/Admin so staff can see the
     // full ranking without reading other staff entries or photos.
     match /leaderboard/{month} {
