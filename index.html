@@ -347,11 +347,11 @@ th{color:var(--mut);font-size:11px;text-transform:uppercase;letter-spacing:.5px;
 /* Light entrance motion */
 @keyframes rise{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 header.hero{animation:rise .45s ease both}
-section>.card,section>.setup,.stats{animation:rise .45s ease both}
-#dashboard .card{animation:rise .35s ease both}
-#dashboard .card:nth-child(2){animation-delay:.04s}
-#dashboard .card:nth-child(3){animation-delay:.08s}
-#dashboard .card:nth-child(4){animation-delay:.12s}
+section>.setup,.stats{animation:rise .45s ease both}
+html.dash-enter #dashboard .card{animation:rise .35s ease both}
+html.dash-enter #dashboard .card:nth-child(2){animation-delay:.04s}
+html.dash-enter #dashboard .card:nth-child(3){animation-delay:.08s}
+html.dash-enter #dashboard .card:nth-child(4){animation-delay:.12s}
 @media (prefers-reduced-motion:reduce){
   *,*::before,*::after{animation:none!important;transition:none!important}
   html{scroll-behavior:auto}
@@ -618,7 +618,7 @@ html.booting .wrap{visibility:hidden}
 .staff-shell{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
 .staff-compact{width:100%;min-height:52px;margin-top:14px;border:1.5px solid var(--line);border-radius:999px;background:linear-gradient(145deg,var(--card),var(--tint));color:var(--ink);font:inherit;font-weight:800;padding:10px 16px;text-align:center}
 .staff-steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
-.staff-steps button{min-height:52px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:var(--mut);font:inherit;font-weight:900;padding:8px 4px}
+.staff-steps button{min-height:52px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:var(--mut);font:inherit;font-size:14px;line-height:1.25;font-weight:900;padding:8px 6px;overflow-wrap:break-word}
 .staff-steps button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);border-color:transparent}
 .staff-steps button.done{color:var(--accent-strong);border-color:var(--accent)}
 .staff-date-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
@@ -1249,6 +1249,9 @@ html.booting .wrap{visibility:hidden}
     ["Tidak terjual", "Not sold"], ["Belum dipilih", "Not selected"],
     ["Ketik + atau Tidak terjual", "Tap + or Not sold"],
     ["Pilih apa yang anda jual", "Choose what you sold"],
+    ["Tambah jualan atau ulasan", "Add a sale or a review"],
+    ["Pilihan — ketik + jika terjual, atau teruskan untuk ulasan sahaja", "Optional — tap + if sold, or continue for a review only"],
+    ["Ulasan sahaja", "Review only"],
     ["Pilih meja", "Choose a table"],
     ["Tambah nama pelanggan", "Add the customer name"],
     ["Tambah foto ulasan", "Add the review photo"],
@@ -1265,7 +1268,7 @@ html.booting .wrap{visibility:hidden}
     ["Meja lain (pilihan)", "Other table (optional)"],
     ["Taip nama meja", "Type table name"],
     ["Teruskan", "Continue"], ["Kembali", "Back"],
-    ["Ubah", "Change"], ["Tarikh: Hari ini", "Date: Today"],
+    ["Ubah", "Change"], ["Tarikh: Hari ini", "Date: Today"], ["Tarikh:", "Date:"], ["Hari ini,", "Today,"],
     ["Rekod disimpan", "Entry saved"],
     ["Menunggu kelulusan pengurus", "Waiting for manager approval"],
     ["Menunggu kelulusan", "Waiting for approval"],
@@ -1277,7 +1280,7 @@ html.booting .wrap{visibility:hidden}
     ["Tema", "Theme"], ["Pemberitahuan", "Notifications"],
     ["Dikunci selepas 3 hari", "Locked after 3 days"],
     ["Sunting rekod", "Edit entry"],
-    ["Hari ini:", "Today:"], ["Kedudukan", "Rank"],
+    ["Hari ini:", "Today:"], ["Kedudukan", "Rank"], ["1. Jualan", "1. What sold"], ["2. Meja", "2. Table"], ["3. Ulasan", "3. Review"],
     ["hari berturut-turut", "day streak"],
     ["Disimpan dalam telefon ini. Ia akan dihantar apabila internet kembali.", "Saved on this phone. It will send when internet returns."],
     ["hingga", "to"]
@@ -4095,17 +4098,22 @@ function staffQtyValid(v) {
 function staffValidateStep(step) {
   const d = staffEnsureDraft();
   if (step === 1) {
+    // Sold is NOT mandatory: a review-only entry is allowed.
+    // Untouched item stays null (not entered), Not sold = 0.
+    // Only a typed invalid quantity blocks continuing.
     for (const item of appConfig.items) {
-      if (!staffQtyValid(d.qtys[item]))
-        return d.qtys[item] === null || d.qtys[item] === undefined
-          ? "Pilih apa yang anda jual"
-          : item + " — kuantiti mesti nombor bulat dari 0 hingga 10000.";
+      const v = d.qtys[item];
+      if (v !== null && v !== undefined && !staffQtyValid(v))
+        return item + " — kuantiti mesti nombor bulat dari 0 hingga 10000.";
     }
   }
   if (step === 2 && !String(d.table || "").trim())
     return "Pilih meja";
   if (step === 2 && String(d.table).trim().length > 20)
     return "Nombor meja terlalu panjang (maksimum 20 aksara).";
+  if (step === 3 && d.review !== "yes" &&
+      !appConfig.items.some(i => staffQtyValid(d.qtys[i]) && d.qtys[i] > 0))
+    return "Tambah jualan atau ulasan";
   if (step === 3 && d.review === "yes") {
     if (!String(d.reviewer || "").trim()) return "Tambah nama pelanggan";
     if (String(d.reviewer).trim().length > 200)
@@ -4129,7 +4137,10 @@ function staffSummaryText() {
   parts.push(d.review === "yes"
     ? (pendingPhoto ? "Ulasan Google: Ya" : "Tambah foto ulasan")
     : "Tiada ulasan");
-  return parts.join(" · ");
+  const soldAny = appConfig.items.some(i =>
+    staffQtyValid(d.qtys[i]) && d.qtys[i] > 0);
+  return (!soldAny && d.review === "yes" ? "Ulasan sahaja · " : "") +
+    parts.join(" · ");
 }
 function staffCompactHTML(mine) {
   const today = todayISO();
@@ -4171,6 +4182,7 @@ function staffAddHTML(mine) {
   }
   const steps = [[1, "Apa yang anda jual?"], [2, "Meja mana?"],
     [3, "Ulasan Google?"]];
+  const chipLabels = ["Jualan", "Meja", "Ulasan"];
   let body = "";
   if (staffStep === 1) {
     const isToday = d.date === todayISO();
@@ -4199,7 +4211,7 @@ function staffAddHTML(mine) {
         esc(i) + ' kuantiti" value="' + (answered ? v : "") + '">' +
         '<button type="button" data-staff-step="' + esc(i) +
         '" data-dir="1" aria-label="Tambah ' + esc(i) + '">+</button></span></div>' +
-        (answered ? "" : '<div class="staff-unanswered">Belum dipilih — Ketik + atau Tidak terjual</div>') +
+        (answered ? "" : '<div class="staff-unanswered">Pilihan — ketik + jika terjual, atau teruskan untuk ulasan sahaja</div>') +
         "</div>";
     }).join("");
   } else if (staffStep === 2) {
@@ -4238,7 +4250,7 @@ function staffAddHTML(mine) {
       '<button type="button" data-staff-goto="' + n + '" aria-current="' +
       (staffStep === n ? "step" : "false") + '" class="' +
       (staffStep === n ? "on" : staffStep > n ? "done" : "") + '">' +
-      (staffStep > n ? "✓ " : n + ". ") + label + "</button>").join("") +
+      (staffStep > n ? "✓ " : n + ". ") + chipLabels[n - 1] + "</button>").join("") +
     "</div>" +
     '<div class="card no-collapse"><h2>' +
     (editingEntryId ? "Sunting rekod" : steps[staffStep - 1][1]) + "</h2>" +
@@ -4392,10 +4404,10 @@ function renderDashboard() {
   } else if (session.role === "staff" && staffDraft) {
     if ($("entryDate") && $("entryDate").value)
       staffDraft.date = $("entryDate").value;
-    appConfig.items.forEach(i => {
-      const el = $("qty-" + i);
-      if (el) staffDraft.qtys[i] = el.value === "" ? null : Number(el.value);
-    });
+    // Qty inputs sync into staffDraft on every input event. Do NOT
+    // re-capture them here: the old input value would overwrite a
+    // stepper/Not-sold tap that just updated the draft (buttons
+    // appeared dead because +1 was immediately reverted).
     if ($("entryReviewer") && staffDraft.review === "yes")
       staffDraft.reviewer = $("entryReviewer").value;
   } else if ($("entryDate")) {
@@ -4419,6 +4431,9 @@ function renderDashboard() {
     urlSection = null;
     try { history.replaceState(history.state, "", location.pathname); } catch (e) {}
   }
+  if (!window.__dashEntered) { window.__dashEntered = true;
+    document.documentElement.classList.add("dash-enter");
+    setTimeout(() => document.documentElement.classList.remove("dash-enter"), 700); }
   $("dashboard").innerHTML = session.role === "staff" ? staffHTML()
     : session.role === "manager" ? managerHTML() : adminHTML();
   const rd = $("reportDate");
