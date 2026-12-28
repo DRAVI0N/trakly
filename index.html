@@ -613,6 +613,41 @@ html.booting .wrap{visibility:hidden}
 .goodbye-inner{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px}
 .goodbye-title{font-size:28px;font-weight:850;letter-spacing:-.02em;margin-top:14px}
 .goodbye-sub{color:var(--mut);font-size:15px;font-weight:700;max-width:320px}
+
+/* Simple staff UI: bottom nav + 3-step add flow (daily neon vars only) */
+.staff-shell{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.staff-compact{width:100%;min-height:52px;margin-top:14px;border:1.5px solid var(--line);border-radius:999px;background:linear-gradient(145deg,var(--card),var(--tint));color:var(--ink);font:inherit;font-weight:800;padding:10px 16px;text-align:center}
+.staff-steps{display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-top:14px}
+.staff-steps button{min-height:52px;border:1.5px solid var(--line);border-radius:16px;background:var(--card);color:var(--mut);font:inherit;font-weight:900;padding:8px 4px}
+.staff-steps button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);border-color:transparent}
+.staff-steps button.done{color:var(--accent-strong);border-color:var(--accent)}
+.staff-date-row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.staff-item{padding:14px 0;border-top:1px solid var(--line)}
+.staff-item:first-of-type{border-top:0}
+.staff-item-name{font-size:18px;font-weight:900}
+.staff-qty-row{display:flex;align-items:center;gap:8px;margin-top:10px;flex-wrap:wrap}
+.staff-not-sold{min-height:52px;flex:1;min-width:104px}
+.staff-not-sold.on,.staff-choice.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);border-color:transparent}
+.staff-stepper{display:flex;align-items:center;gap:8px}
+.staff-stepper button{width:52px;height:52px;border-radius:16px;border:1.5px solid var(--line);background:var(--field);color:var(--ink);font:inherit;font-size:26px;font-weight:900}
+.staff-stepper input{width:64px;min-height:52px;text-align:center;font-size:22px;font-weight:900;padding:6px}
+.staff-stepper.has-qty input{border-color:var(--accent);box-shadow:0 0 0 3px var(--ring)}
+.staff-unanswered{color:var(--mut);font-size:13px;font-weight:800;margin-top:6px}
+.staff-choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.staff-choice{min-height:56px;font-size:17px}
+.staff-sticky{position:sticky;bottom:calc(84px + env(safe-area-inset-bottom));z-index:25;margin-top:14px;padding:12px;border:1.5px solid var(--accent);border-radius:24px;background:var(--card);box-shadow:0 12px 32px var(--ring)}
+.staff-summary{font-weight:900;text-align:center;margin-bottom:10px;line-height:1.45}
+.staff-sticky-actions{display:flex;gap:10px}.staff-sticky-actions .btn{flex:1}
+.staff-error{margin-top:12px;padding:12px 14px;border-radius:16px;background:var(--bad-bg);color:var(--bad);font-weight:900}
+.staff-bottom-nav{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(10px + env(safe-area-inset-bottom));z-index:40;width:min(752px,calc(100% - 20px));display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;padding:8px;border:1px solid var(--line);border-radius:26px;background:var(--card);box-shadow:0 14px 38px var(--ring)}
+.staff-bottom-nav button{min-height:56px;border:0;border-radius:19px;background:transparent;color:var(--mut);font:inherit;font-weight:900;padding:8px 4px}
+.staff-bottom-nav button.on{background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent)}
+.staff-more-row{width:100%;min-height:60px;display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:10px;border:1.5px solid var(--line);border-radius:20px;background:var(--field);color:var(--ink);font:inherit;font-weight:900;padding:12px 16px;text-align:left}
+.staff-more-row span:last-child{color:var(--accent-strong);font-size:20px}
+.staff-success{text-align:center;padding:28px 18px}
+.staff-success-check{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);font-size:40px;font-weight:900}
+.staff-success .btn{margin-top:12px}
+@media(max-width:420px){.staff-not-sold{min-width:96px}.staff-stepper button{width:50px;height:50px}.staff-stepper input{width:56px}}
 </style>
 </head>
 <body>
@@ -1207,6 +1242,44 @@ html.booting .wrap{visibility:hidden}
     ["7 Hari Lepas (", "Last 7 Days ("], ["30 Hari Lepas (", "Last 30 Days ("],
     ["Julat Tarikh Tersuai (", "Custom Date Range ("],
     [">Tempat<", ">Rank<"], [">Mata<", ">Score<"],
+    ["Tambah", "Add"], ["Lagi", "More"],
+    ["Apa yang anda jual?", "What did you sell?"],
+    ["Meja mana?", "Which table?"],
+    ["Ulasan Google?", "Google review?"],
+    ["Tidak terjual", "Not sold"], ["Belum dipilih", "Not selected"],
+    ["Ketik + atau Tidak terjual", "Tap + or Not sold"],
+    ["Pilih apa yang anda jual", "Choose what you sold"],
+    ["Pilih meja", "Choose a table"],
+    ["Tambah nama pelanggan", "Add the customer name"],
+    ["Tambah foto ulasan", "Add the review photo"],
+    ["Adakah pelanggan meninggalkan ulasan?", "Did the customer leave a review?"],
+    ["Ya", "Yes"], ["Tidak", "No"],
+    ["Tiada foto diperlukan.", "No photo needed."],
+    ["Tiada ulasan", "No review"],
+    ["Ulasan Google: Ya", "Google review: Yes"],
+    ["Navigasi kakitangan", "Staff navigation"],
+    ["Langkah rekod", "Entry steps"],
+    ["Kurangkan", "Decrease"],
+    ["Nama pelanggan", "Customer name"],
+    ["Foto ulasan", "Review photo"],
+    ["Meja lain (pilihan)", "Other table (optional)"],
+    ["Taip nama meja", "Type table name"],
+    ["Teruskan", "Continue"], ["Kembali", "Back"],
+    ["Ubah", "Change"], ["Tarikh: Hari ini", "Date: Today"],
+    ["Rekod disimpan", "Entry saved"],
+    ["Menunggu kelulusan pengurus", "Waiting for manager approval"],
+    ["Menunggu kelulusan", "Waiting for approval"],
+    ["Tambah lagi", "Add another"],
+    ["Lihat rekod saya", "View my entries"],
+    ["Cari atau tapis", "Search or filter"],
+    ["Tunjuk rekod lama", "Show older entries"],
+    ["Sasaran dan rentetan saya", "My target and streak"],
+    ["Tema", "Theme"], ["Pemberitahuan", "Notifications"],
+    ["Dikunci selepas 3 hari", "Locked after 3 days"],
+    ["Sunting rekod", "Edit entry"],
+    ["Hari ini:", "Today:"], ["Kedudukan", "Rank"],
+    ["hari berturut-turut", "day streak"],
+    ["Disimpan dalam telefon ini. Ia akan dihantar apabila internet kembali.", "Saved on this phone. It will send when internet returns."],
     ["hingga", "to"]
   ];
 
@@ -1420,6 +1493,15 @@ let offdays = [];
 let seenOffdayState = new Map();
 let offdaysPrimed = false;
 let offdayDateDraft = "";
+let staffNav = "add";       // add | entries | more
+let staffStep = 1;          // 1 sold, 2 table, 3 review
+let staffDraft = null;      // simple staff flow draft
+let staffDateOpen = false;
+let staffError = "";
+let staffSuccess = null;
+let staffFilterOpen = false;
+let staffShowOlder = false;
+let staffMoreView = null;   // board | offday | target
 let toastTimer = null;
 let toastSection = null;
 let winnerAggs = {};
@@ -1454,6 +1536,7 @@ function sectionNavHTML(items) {
 }
 function enhanceCards() {
   document.querySelectorAll("#dashboard .card").forEach(card => {
+    if (card.classList.contains("no-collapse")) return;
     const h2 = card.querySelector(":scope > h2");
     if (!h2 || card.querySelector(":scope > .card-body")) return;
     const title = h2.textContent.trim();
@@ -1543,13 +1626,39 @@ function resetBackRoot() {
 }
 function setSectionBack(role, key) {
   if (!session || session.role !== role) return;
+  if (role === "staff") {
+    // Map legacy/notification sections onto the simple staff nav.
+    if (key === "board") { staffNav = "more"; staffMoreView = "board"; }
+    else if (key === "entries" || key === "entry") staffNav = "entries";
+    else if (key === "more") staffNav = "more";
+    else staffNav = "add";
+    renderDashboard();
+    return;
+  }
   activeSection[role] = key;
   saveUiPref("traklySection", activeSection);
   applySection();
 }
+function staffGo(nav, moreView) {
+  const from = { nav: staffNav, more: staffMoreView };
+  const to = { nav, more: moreView === undefined ? staffMoreView : moreView };
+  if (from.nav !== to.nav || from.more !== to.more)
+    backPush({ kind: "staffNav", from, to });
+  staffNav = to.nav; staffMoreView = to.more;
+  renderDashboard();
+  window.scrollTo(0, 0);
+}
+function staffGoStep(step) {
+  if (step !== staffStep)
+    backPush({ kind: "staffStep", from: staffStep, to: step });
+  staffStep = step; staffError = "";
+  renderDashboard();
+  window.scrollTo(0, 0);
+}
 function cancelEditBack() {
   if (!editingEntryId) return;
   editingEntryId = null; pendingPhoto = null; pendingPhotoName = ""; entryDraft = null;
+  staffDraft = null; staffStep = 1; staffNav = "entries"; staffError = "";
   skipDraftCapture = true;
   renderDashboard();
   setMsg("Suntingan dibatalkan.");
@@ -1565,6 +1674,12 @@ function backUndo(a) {
   else if (a.kind === "modal" && a.id === "export") closeExportSheet();
   else if (a.kind === "modal" && a.id === "photo") closePhotoViewer();
   else if (a.kind === "edit") cancelEditBack();
+  else if (a.kind === "staffNav") {
+    staffNav = a.from.nav; staffMoreView = a.from.more; renderDashboard();
+  }
+  else if (a.kind === "staffStep") {
+    staffStep = a.from; staffError = ""; renderDashboard();
+  }
   else if (a.kind === "setupCard") $("firstAdminCard").classList.add("hidden");
   else if (a.kind === "verifyCard") $("verifyCard").classList.add("hidden");
 }
@@ -1578,6 +1693,12 @@ function backRedo(a) {
   }
   else if (a.kind === "modal" && a.id === "export") openExportSheet(a.format, true);
   else if (a.kind === "modal" && a.id === "photo") openPhotoViewer(a.src, a.caption, true);
+  else if (a.kind === "staffNav") {
+    staffNav = a.to.nav; staffMoreView = a.to.more; renderDashboard();
+  }
+  else if (a.kind === "staffStep") {
+    staffStep = a.to; staffError = ""; renderDashboard();
+  }
   else if (a.kind === "setupCard") $("firstAdminCard").classList.remove("hidden");
   else if (a.kind === "verifyCard") $("verifyCard").classList.remove("hidden");
   // edit redo is intentionally a no-op: re-entering edit mode on
@@ -1989,6 +2110,9 @@ async function onAuthChanged(user) {
     document.title = window.traklyTr("Chakz Penjejak Jualan");
     if (boardAggUnsub) { boardAggUnsub(); boardAggUnsub = null; }
     session = null;
+    staffNav = "add"; staffStep = 1; staffDraft = null;
+    staffSuccess = null; staffMoreView = null; staffError = "";
+    editingEntryId = null; pendingPhoto = null; pendingPhotoName = "";
     $("appView").classList.add("hidden");
     $("loginView").classList.remove("hidden");
     $("verifyCard").classList.add("hidden");
@@ -2030,6 +2154,8 @@ async function onAuthChanged(user) {
     $("appView").classList.remove("hidden");
     $("whoami").textContent = session.name;
     $("roleLabel").textContent = roleLabelText(session.role);
+    staffNav = "add"; staffStep = 1; staffDraft = null;
+    staffSuccess = null; staffMoreView = null; staffError = "";
     setMsg("");
     resetBackRoot();
     startListeners();
@@ -2837,7 +2963,7 @@ function entryCard(e, role) {
       '<p class="mut">Ketik foto untuk melihat dalam saiz besar.</p>';
   if (role === "staff" && e.staffUid === session.uid) {
     if (isEntryLocked(e)) {
-      html += '<p class="mut lock-note">Dikunci: rekod lebih 3 hari tidak boleh disunting atau dipadam. Hubungi Pentadbir.</p>';
+      html += '<p class="mut lock-note">Dikunci selepas 3 hari</p>';
     } else {
       html += '<div class="actions">' +
         '<button class="ghost" type="button" data-action="edit-entry" data-id="' + esc(e.id) + '">Sunting</button>' +
@@ -3938,65 +4064,252 @@ function photoUploadHTML() {
     '<small>Foto akan dimampatkan automatik untuk menjimatkan ruang.</small></span>' +
     '<span class="upload-cta">Pilih foto</span></label></div>';
 }
-function staffHTML() {
-  const mine = entries.filter(e => e.staffUid === session.uid);
-  const editing = editingEntryId
-    ? mine.find(e => e.id === editingEntryId) || null : null;
-  const draft = (entryDraft &&
-    entryDraft.key === (editingEntryId || "new")) ? entryDraft : null;
-  const val = (draftVal, editVal, fallback) =>
-    draft ? draftVal : (editing ? editVal : fallback);
-  const qtyFields = appConfig.items.map(i => {
-    const q = val(draft && draft.qtys ? draft.qtys[i] : "",
-      editing && editing.qtys && typeof editing.qtys[i] === "number"
-        ? editing.qtys[i] : "", "");
-    return '<div><label for="qty-' + esc(i) + '">' + esc(i) + ' — kuantiti</label>' +
-    '<input id="qty-' + esc(i) + '" type="number" min="0" step="1" inputmode="numeric" ' +
-    'placeholder="Biarkan kosong = Tidak dimasukkan" value="' + esc(q) + '"></div>';
-  }).join("");
-  const currentTable = val(draft && draft.table,
-    editing && editing.table, "");
-  return statsHTML(mine.filter(e => e.status !== "rejected")) +
-    sectionNavHTML([["entry", "Hari Ini"], ["board", "Kedudukan"]]) +
-    todayGoalHTML(mine) + offdayRequestHTML() +
-    '<div class="card" data-group="entry"><h2>' +
-    (editing ? "Sunting Rekod" : "Tambah Rekod Hari Ini") + "</h2>" +
-    '<p class="mut">Kuantiti kosong kekal "Tidak dimasukkan". Taip 0 hanya jika benar-benar sifar.' +
-    (editing ? " Penyimpanan akan mengembalikan rekod ini kepada Menunggu untuk kelulusan Pengurus semula." : "") +
-    "</p>" +
-    '<label for="entryDate">Tarikh</label><input id="entryDate" type="date" value="' +
-    esc(val(draft && draft.date, editing && editing.date, todayISO())) + '">' +
-    '<div class="two">' + qtyFields + "</div>" +
-    '<label for="entryTable">Nombor meja</label>' +
-    '<p class="mut">Ketik meja, atau taip meja lain di bawah.</p>' +
-    tableQuickHTML(currentTable) +
-    '<input id="entryTable" type="text" autocomplete="off" placeholder="Meja lain, contoh: VIP 2" value="' +
-    esc(currentTable) + '">' +
-    '<label for="entryReviewer">Nama pengulas Google (pilihan)</label>' +
-    '<input id="entryReviewer" type="text" placeholder="Nama pelanggan" value="' +
-    esc(val(draft && draft.reviewer, editing && editing.reviewer, "")) + '">' +
-    '<p class="mut">Ulasan Google adalah pilihan. Jika anda menambah ulasan, bukti foto adalah wajib. ' +
-    'Membuang nama pengulas turut membuang foto.</p>' +
-    '<label for="entryPhoto">Bukti foto ulasan Google (wajib jika ulasan ditambah)</label>' +
-    photoUploadHTML() +
-    '<button class="btn" type="button" data-action="add-entry" style="margin-top:14px">' +
-    (editing ? "Simpan perubahan" : "Simpan rekod") + "</button>" +
-    (editing
-      ? '<div class="actions"><button class="ghost" type="button" data-action="cancel-edit">Batal suntingan</button></div>' +
-        '<p class="mut">Jumlah kedudukan dikemas kini apabila Pengurus/Pentadbir membuka laman ini semula.</p>'
+
+/* ---------- Simple staff UI (approved preview) ---------- */
+function staffEnsureDraft() {
+  const key = editingEntryId || "new";
+  if (!staffDraft || staffDraft.key !== key) {
+    const editing = editingEntryId
+      ? entries.find(e => e.id === editingEntryId && e.staffUid === session.uid)
+      : null;
+    const qtys = {};
+    appConfig.items.forEach(i => {
+      qtys[i] = editing && editing.qtys &&
+        typeof editing.qtys[i] === "number" ? editing.qtys[i] : null;
+    });
+    staffDraft = { key,
+      date: editing ? editing.date : todayISO(),
+      qtys,
+      table: editing ? String(editing.table || "") : "",
+      review: editing && (editing.reviewer || editing.photo) ? "yes" : "no",
+      reviewer: editing ? String(editing.reviewer || "") : "" };
+  }
+  appConfig.items.forEach(i => {
+    if (!(i in staffDraft.qtys)) staffDraft.qtys[i] = null;
+  });
+  return staffDraft;
+}
+function staffQtyValid(v) {
+  return typeof v === "number" && Number.isInteger(v) && v >= 0 && v <= 10000;
+}
+function staffValidateStep(step) {
+  const d = staffEnsureDraft();
+  if (step === 1) {
+    for (const item of appConfig.items) {
+      if (!staffQtyValid(d.qtys[item]))
+        return d.qtys[item] === null || d.qtys[item] === undefined
+          ? "Pilih apa yang anda jual"
+          : item + " — kuantiti mesti nombor bulat dari 0 hingga 10000.";
+    }
+  }
+  if (step === 2 && !String(d.table || "").trim())
+    return "Pilih meja";
+  if (step === 2 && String(d.table).trim().length > 20)
+    return "Nombor meja terlalu panjang (maksimum 20 aksara).";
+  if (step === 3 && d.review === "yes") {
+    if (!String(d.reviewer || "").trim()) return "Tambah nama pelanggan";
+    if (String(d.reviewer).trim().length > 200)
+      return "Nama pengulas terlalu panjang (maksimum 200 aksara).";
+    if (!pendingPhoto) return "Tambah foto ulasan";
+  }
+  return "";
+}
+function staffValidateAll() {
+  for (const step of [1, 2, 3]) {
+    const err = staffValidateStep(step);
+    if (err) return { step, err };
+  }
+  return null;
+}
+function staffSummaryText() {
+  const d = staffEnsureDraft();
+  const parts = appConfig.items.map(i =>
+    i + " " + (staffQtyValid(d.qtys[i]) ? d.qtys[i] : "—"));
+  parts.push("Meja " + (String(d.table || "").trim() || "—"));
+  parts.push(d.review === "yes"
+    ? (pendingPhoto ? "Ulasan Google: Ya" : "Tambah foto ulasan")
+    : "Tiada ulasan");
+  return parts.join(" · ");
+}
+function staffCompactHTML(mine) {
+  const today = todayISO();
+  const t = totals(mine.filter(e =>
+    e.date === today && e.status !== "rejected"));
+  const streak = streakFor(mine, session.uid, today);
+  let rank = "";
+  const rows = staffBoardRows(
+    (boardAgg.month === today.slice(0, 7) && boardAgg.rows) || []);
+  const own = rows.find(r => r.staffUid === session.uid);
+  if (own) rank = " · Kedudukan " +
+    (1 + rows.filter(r => (r.score || 0) > (own.score || 0)).length);
+  const items = appConfig.items.map(i => esc(i) + " " + (t[i] || 0)).join(" · ");
+  return '<button class="staff-compact" type="button" data-staff-more="target">' +
+    "Hari ini: " + items + " · Google Reviews " + (t.reviews || 0) +
+    rank + (streak ? " · " + streak + " hari berturut-turut" : "") +
+    "</button>";
+}
+function staffBottomNavHTML() {
+  const btn = (key, label) =>
+    '<button type="button" data-staff-nav="' + key + '" aria-pressed="' +
+    (staffNav === key) + '" class="' + (staffNav === key ? "on" : "") +
+    '">' + label + "</button>";
+  return '<nav class="staff-bottom-nav" aria-label="Navigasi kakitangan">' +
+    btn("add", "+ Tambah") + btn("entries", "Rekod Saya") +
+    btn("more", "Lagi") + "</nav>";
+}
+function staffAddHTML(mine) {
+  const d = staffEnsureDraft();
+  if (staffSuccess) {
+    return '<div class="card staff-success"><div class="staff-success-check" aria-hidden="true">✓</div>' +
+      "<h2>Rekod disimpan</h2><p class=\"mut\">" +
+      (staffSuccess.offline
+        ? "Disimpan dalam telefon ini. Ia akan dihantar apabila internet kembali."
+        : "Menunggu kelulusan pengurus") +
+      '</p><p><b>' + esc(staffSuccess.summary) + "</b></p>" +
+      '<button class="btn" type="button" data-staff-success="another">Tambah lagi</button>' +
+      '<button class="ghost" type="button" data-staff-success="entries" style="width:100%;margin-top:10px">Lihat rekod saya</button></div>';
+  }
+  const steps = [[1, "Apa yang anda jual?"], [2, "Meja mana?"],
+    [3, "Ulasan Google?"]];
+  let body = "";
+  if (staffStep === 1) {
+    const isToday = d.date === todayISO();
+    body += '<div class="staff-date-row"><span>Tarikh: <b>' +
+      (isToday ? "Hari ini, " : "") + esc(fmtDateMY(d.date)) +
+      '</b></span><button class="ghost small" type="button" data-staff-date-toggle="1">Ubah</button></div>';
+    if (staffDateOpen || !isToday)
+      body += '<label for="entryDate">Tarikh</label><input id="entryDate" type="date" value="' +
+        esc(d.date) + '">';
+    else
+      body += '<input id="entryDate" type="date" value="' + esc(d.date) +
+        '" hidden>';
+    body += appConfig.items.map(i => {
+      const v = d.qtys[i];
+      const answered = staffQtyValid(v);
+      return '<div class="staff-item"><div class="staff-item-name">' + esc(i) +
+        '</div><div class="staff-qty-row">' +
+        '<button class="ghost staff-not-sold' + (v === 0 ? " on" : "") +
+        '" type="button" data-staff-not-sold="' + esc(i) +
+        '" aria-pressed="' + (v === 0) + '">Tidak terjual</button>' +
+        '<span class="staff-stepper' + (answered && v > 0 ? " has-qty" : "") + '">' +
+        '<button type="button" data-staff-step="' + esc(i) +
+        '" data-dir="-1" aria-label="Kurangkan ' + esc(i) + '">−</button>' +
+        '<input id="qty-' + esc(i) + '" data-staff-qty="' + esc(i) +
+        '" type="number" min="0" max="10000" step="1" inputmode="numeric" aria-label="' +
+        esc(i) + ' kuantiti" value="' + (answered ? v : "") + '">' +
+        '<button type="button" data-staff-step="' + esc(i) +
+        '" data-dir="1" aria-label="Tambah ' + esc(i) + '">+</button></span></div>' +
+        (answered ? "" : '<div class="staff-unanswered">Belum dipilih — Ketik + atau Tidak terjual</div>') +
+        "</div>";
+    }).join("");
+  } else if (staffStep === 2) {
+    const custom = TABLE_QUICK.includes(String(d.table).trim())
+      ? "" : String(d.table || "");
+    body += tableQuickHTML(d.table) +
+      '<label for="entryTable">Meja lain (pilihan)</label>' +
+      '<input id="entryTable" type="text" autocomplete="off" maxlength="20" placeholder="Taip nama meja" value="' +
+      esc(custom) + '">';
+  } else {
+    body += '<p>Adakah pelanggan meninggalkan ulasan?</p>' +
+      '<div class="staff-choice-grid">' +
+      '<button class="ghost staff-choice' + (d.review === "no" ? " on" : "") +
+      '" type="button" data-staff-review="no" aria-pressed="' +
+      (d.review === "no") + '">Tidak</button>' +
+      '<button class="ghost staff-choice' + (d.review === "yes" ? " on" : "") +
+      '" type="button" data-staff-review="yes" aria-pressed="' +
+      (d.review === "yes") + '">Ya</button></div>';
+    if (d.review === "yes") {
+      body += '<label for="entryReviewer">Nama pelanggan</label>' +
+        '<input id="entryReviewer" type="text" maxlength="200" placeholder="Nama pelanggan" value="' +
+        esc(d.reviewer) + '">' +
+        '<label for="entryPhoto">Foto ulasan</label>' + photoUploadHTML();
+    } else {
+      body += '<p class="mut">Tiada foto diperlukan.</p>' +
+        '<input id="entryReviewer" type="text" value="" hidden>';
+    }
+  }
+  const primary = staffStep < 3
+    ? '<button class="btn" type="button" data-staff-next="1">Teruskan</button>'
+    : '<button class="btn" type="button" data-action="add-entry">' +
+      (editingEntryId ? "Simpan perubahan" : "Simpan rekod") + "</button>";
+  return staffCompactHTML(mine) +
+    '<div class="staff-steps" role="group" aria-label="Langkah rekod">' +
+    steps.map(([n, label]) =>
+      '<button type="button" data-staff-goto="' + n + '" aria-current="' +
+      (staffStep === n ? "step" : "false") + '" class="' +
+      (staffStep === n ? "on" : staffStep > n ? "done" : "") + '">' +
+      (staffStep > n ? "✓ " : n + ". ") + label + "</button>").join("") +
+    "</div>" +
+    '<div class="card no-collapse"><h2>' +
+    (editingEntryId ? "Sunting rekod" : steps[staffStep - 1][1]) + "</h2>" +
+    body +
+    (staffError ? '<div class="staff-error" role="alert">' +
+      esc(staffError) + "</div>" : "") +
+    (editingEntryId
+      ? '<div class="actions" style="margin-top:14px"><button class="ghost" type="button" data-action="cancel-edit">Batal suntingan</button></div>'
       : "") +
     "</div>" +
-    '<div class="card" data-group="entry"><h2>Rekod Saya</h2>' +
-    '<p class="card-sub">Anda boleh menyunting atau memadam rekod sendiri sehingga 3 hari. Rekod yang disunting kembali kepada Menunggu.</p>' +
-    outboxHTML() +
-    entryFilterHTML("mine", filterEntriesList(mine, entryFilter).length, mine.length) +
-    (mine.length
-      ? (filterEntriesList(mine, entryFilter).length
-          ? filterEntriesList(mine, entryFilter).map(e => entryCard(e, "staff")).join("")
-          : '<p class="mut">Tiada rekod sepadan dengan carian/tapisan ini.</p>')
-      : '<p class="mut">Belum ada rekod.</p>') +
-    "</div>" + leaderboardHTML() + compareHTML() + weekdayHTML();
+    '<div class="staff-sticky"><div class="staff-summary" id="staffSummary">' +
+    esc(staffSummaryText()) + '</div><div class="staff-sticky-actions">' +
+    (staffStep > 1
+      ? '<button class="ghost" type="button" data-staff-back="1">Kembali</button>'
+      : "") + primary + "</div></div>";
 }
+function staffEntriesHTML(mine) {
+  const sorted = [...mine].sort((a, b) =>
+    String(b.date).localeCompare(String(a.date)) ||
+    String(b.id).localeCompare(String(a.id)));
+  const filtered = filterEntriesList(sorted, entryFilter);
+  const shown = staffShowOlder ? filtered : filtered.slice(0, 10);
+  return '<div class="card no-collapse"><h2>Rekod Saya</h2>' +
+    '<button class="ghost" type="button" data-staff-filter-toggle="1" aria-expanded="' +
+    staffFilterOpen + '" style="width:100%">Cari atau tapis</button>' +
+    (staffFilterOpen
+      ? entryFilterHTML("mine", filtered.length, mine.length) : "") +
+    outboxHTML() +
+    (shown.length
+      ? shown.map(e => entryCard(e, "staff")).join("")
+      : '<p class="mut">' + (mine.length
+          ? "Tiada rekod sepadan dengan carian/tapisan ini."
+          : "Belum ada rekod.") + "</p>") +
+    (!staffShowOlder && filtered.length > 10
+      ? '<button class="ghost" type="button" data-staff-older="1" style="width:100%;margin-top:12px">Tunjuk rekod lama</button>'
+      : "") +
+    "</div>";
+}
+function staffMoreHTML(mine) {
+  if (staffMoreView) {
+    const back = '<button class="ghost" type="button" data-staff-more="" style="margin-top:14px">Kembali</button>';
+    if (staffMoreView === "board")
+      return back + leaderboardHTML() + compareHTML() + weekdayHTML();
+    if (staffMoreView === "offday") return back + offdayRequestHTML();
+    if (staffMoreView === "target") return back + todayGoalHTML(mine);
+  }
+  const row = (view, label) =>
+    '<button class="staff-more-row" type="button" data-staff-more="' + view +
+    '"><span>' + label + '</span><span aria-hidden="true">›</span></button>';
+  const themeLabel = ($("themeBtn") && $("themeBtn").textContent) || "Tema";
+  const notifyLabel = ($("notifyBtn") && $("notifyBtn").textContent) ||
+    "Pemberitahuan";
+  return '<div class="card no-collapse"><h2>Lagi</h2>' +
+    row("board", "Kedudukan") +
+    row("offday", "Permintaan Hari Cuti") +
+    row("target", "Sasaran dan rentetan saya") +
+    '<button class="staff-more-row" type="button" data-staff-theme="1"><span>' +
+    esc(themeLabel) + '</span><span aria-hidden="true">›</span></button>' +
+    '<button class="staff-more-row" type="button" data-staff-notify="1"><span>' +
+    esc(notifyLabel) + '</span><span aria-hidden="true">›</span></button>' +
+    '<button class="staff-more-row" type="button" data-staff-logout="1"><span>Log Keluar</span><span aria-hidden="true">›</span></button>' +
+    "</div>";
+}
+function staffHTML() {
+  const mine = entries.filter(e => e.staffUid === session.uid);
+  const main = staffNav === "entries" ? staffEntriesHTML(mine)
+    : staffNav === "more" ? staffMoreHTML(mine)
+    : staffAddHTML(mine);
+  return '<div class="staff-shell">' + main + staffBottomNavHTML() + "</div>";
+}
+
 function managerHTML() {
   return statsHTML(entries.filter(e => e.status !== "rejected")) +
     sectionNavHTML([["reports", "Laporan"], ["board", "Kedudukan"],
@@ -4076,6 +4389,15 @@ function renderDashboard() {
   if (!session) return;
   if (skipDraftCapture) {
     skipDraftCapture = false;
+  } else if (session.role === "staff" && staffDraft) {
+    if ($("entryDate") && $("entryDate").value)
+      staffDraft.date = $("entryDate").value;
+    appConfig.items.forEach(i => {
+      const el = $("qty-" + i);
+      if (el) staffDraft.qtys[i] = el.value === "" ? null : Number(el.value);
+    });
+    if ($("entryReviewer") && staffDraft.review === "yes")
+      staffDraft.reviewer = $("entryReviewer").value;
   } else if ($("entryDate")) {
     const qtys = {};
     appConfig.items.forEach(i => {
@@ -4086,6 +4408,16 @@ function renderDashboard() {
       date: $("entryDate").value, qtys,
       table: $("entryTable") ? $("entryTable").value : "",
       reviewer: $("entryReviewer") ? $("entryReviewer").value : "" };
+  }
+  const topActions = document.querySelector(".topbar-actions");
+  if (topActions)
+    topActions.style.display = session.role === "staff" ? "none" : "";
+  if (session.role === "staff" && urlSection) {
+    if (urlSection === "board") { staffNav = "more"; staffMoreView = "board"; }
+    else if (urlSection === "entry" || urlSection === "entries")
+      staffNav = "entries";
+    urlSection = null;
+    try { history.replaceState(history.state, "", location.pathname); } catch (e) {}
   }
   $("dashboard").innerHTML = session.role === "staff" ? staffHTML()
     : session.role === "manager" ? managerHTML() : adminHTML();
@@ -4191,6 +4523,9 @@ function renderPhotoUpload() {
   tmp.innerHTML = photoUploadHTML();
   box.replaceWith(tmp.firstElementChild);
   bindPhotoUpload();
+  const sum = $("staffSummary");
+  if (sum && session && session.role === "staff")
+    sum.textContent = staffSummaryText();
 }
 function onPhotoChosen(ev) {
   const file = ev.target.files && ev.target.files[0];
@@ -4291,6 +4626,12 @@ $("notifyBtn").addEventListener("click", async () => {
 $("appToast").addEventListener("click", () => {
   $("appToast").hidden = true;
   if (toastSection && session) {
+    if (session.role === "staff") {
+      staffSuccess = null;
+      if (toastSection === "board") staffGo("more", "board");
+      else staffGo("entries", null);
+      return;
+    }
     const fromSection = activeSection[session.role];
     if (fromSection !== toastSection)
       backPush({ kind: "section", role: session.role,
@@ -4355,8 +4696,101 @@ $("dashboard").addEventListener("click", ev => {
     saveUiPref("traklyCollapsed", collapsedCards);
     return;
   }
+  const staffNavBtn = ev.target.closest("[data-staff-nav]");
+  if (staffNavBtn && session && session.role === "staff") {
+    staffSuccess = null;
+    staffGo(staffNavBtn.dataset.staffNav,
+      staffNavBtn.dataset.staffNav === "more" ? staffMoreView : null);
+    return;
+  }
+  const staffMoreBtn = ev.target.closest("[data-staff-more]");
+  if (staffMoreBtn && session && session.role === "staff") {
+    staffGo("more", staffMoreBtn.dataset.staffMore || null);
+    return;
+  }
+  if (ev.target.closest("[data-staff-theme]")) {
+    $("themeBtn").click(); renderDashboard(); return;
+  }
+  if (ev.target.closest("[data-staff-notify]")) {
+    $("notifyBtn").click();
+    setTimeout(() => { if (session && session.role === "staff") renderDashboard(); }, 400);
+    return;
+  }
+  if (ev.target.closest("[data-staff-logout]")) {
+    $("logoutBtn").click(); return;
+  }
+  const successBtn = ev.target.closest("[data-staff-success]");
+  if (successBtn && session && session.role === "staff") {
+    staffSuccess = null;
+    if (successBtn.dataset.staffSuccess === "entries") staffGo("entries", null);
+    else { staffStep = 1; staffGo("add", null); }
+    return;
+  }
+  const gotoBtn = ev.target.closest("[data-staff-goto]");
+  if (gotoBtn && session && session.role === "staff") {
+    const target = Number(gotoBtn.dataset.staffGoto);
+    if (target > staffStep) {
+      const bad = staffValidateAll();
+      if (bad && bad.step < target) {
+        staffStep = bad.step; staffError = bad.err;
+        renderDashboard(); setMsg(bad.err, true); return;
+      }
+    }
+    staffGoStep(target);
+    return;
+  }
+  if (ev.target.closest("[data-staff-next]") && session &&
+      session.role === "staff") {
+    const err = staffValidateStep(staffStep);
+    if (err) {
+      staffError = err; renderDashboard(); setMsg(err, true); return;
+    }
+    staffGoStep(Math.min(3, staffStep + 1));
+    return;
+  }
+  if (ev.target.closest("[data-staff-back]") && session &&
+      session.role === "staff") {
+    staffGoStep(Math.max(1, staffStep - 1));
+    return;
+  }
+  if (ev.target.closest("[data-staff-date-toggle]")) {
+    staffDateOpen = !staffDateOpen; renderDashboard(); return;
+  }
+  const notSold = ev.target.closest("[data-staff-not-sold]");
+  if (notSold && session && session.role === "staff") {
+    staffEnsureDraft().qtys[notSold.dataset.staffNotSold] = 0;
+    staffError = ""; renderDashboard(); return;
+  }
+  const stepBtn = ev.target.closest("[data-staff-step]");
+  if (stepBtn && session && session.role === "staff") {
+    const d = staffEnsureDraft();
+    const item = stepBtn.dataset.staffStep;
+    const cur = staffQtyValid(d.qtys[item]) ? d.qtys[item] : 0;
+    d.qtys[item] = Math.max(0, Math.min(10000,
+      cur + Number(stepBtn.dataset.dir)));
+    staffError = ""; renderDashboard(); return;
+  }
+  const reviewBtn = ev.target.closest("[data-staff-review]");
+  if (reviewBtn && session && session.role === "staff") {
+    const d = staffEnsureDraft();
+    d.review = reviewBtn.dataset.staffReview;
+    if (d.review === "no") {
+      d.reviewer = ""; pendingPhoto = null; pendingPhotoName = "";
+    }
+    staffError = ""; renderDashboard(); return;
+  }
+  if (ev.target.closest("[data-staff-filter-toggle]")) {
+    staffFilterOpen = !staffFilterOpen; renderDashboard(); return;
+  }
+  if (ev.target.closest("[data-staff-older]")) {
+    staffShowOlder = true; renderDashboard(); return;
+  }
   const tableBtn = ev.target.closest("[data-table-quick]");
   if (tableBtn) {
+    if (session && session.role === "staff") {
+      staffEnsureDraft().table = tableBtn.dataset.tableQuick;
+      staffError = ""; renderDashboard(); return;
+    }
     const input = $("entryTable");
     if (input) { input.value = tableBtn.dataset.tableQuick; syncTableQuick(); }
     return;
@@ -4389,6 +4823,22 @@ $("dashboard").addEventListener("click", ev => {
 $("dashboard").addEventListener("input", ev => {
   if (ev.target && ev.target.id === "bulkNote")
     bulkNoteText = ev.target.value;
+  if (session && session.role === "staff" && staffDraft) {
+    const qtyItem = ev.target.dataset && ev.target.dataset.staffQty;
+    if (qtyItem) {
+      staffDraft.qtys[qtyItem] = ev.target.value === ""
+        ? null : Number(ev.target.value);
+    }
+    if (ev.target.id === "entryTable")
+      staffDraft.table = ev.target.value;
+    if (ev.target.id === "entryReviewer")
+      staffDraft.reviewer = ev.target.value;
+    if (ev.target.id === "entryDate" && ev.target.value)
+      staffDraft.date = ev.target.value;
+    const sum = $("staffSummary");
+    if (sum) sum.textContent = staffSummaryText();
+    return;
+  }
   if (ev.target && ev.target.id === "entryTable") syncTableQuick();
 });
 $("dashboard").addEventListener("change", ev => {
@@ -4407,17 +4857,19 @@ $("dashboard").addEventListener("click", async ev => {
   const F = fb.F;
   try {
     if (action === "add-entry") {
-      const qtys = {};
-      for (const item of appConfig.items) {
-        const parsed = parseQty($("qty-" + item).value, item);
-        if (!parsed.ok) return setMsg(parsed.error, true);
-        qtys[item] = parsed.value;
+      const bad = staffValidateAll();
+      if (bad) {
+        staffStep = bad.step; staffError = bad.err;
+        renderDashboard(); return setMsg(bad.err, true);
       }
-      const reviewer = $("entryReviewer").value.trim();
-      if (reviewer.length > 200)
-        return setMsg("Nama pengulas terlalu panjang (maksimum 200 aksara).", true);
-      if ($("entryTable").value.trim().length > 20)
-        return setMsg("Nombor meja terlalu panjang (maksimum 20 aksara).", true);
+      const draft = staffEnsureDraft();
+      const qtys = {};
+      appConfig.items.forEach(item => { qtys[item] = draft.qtys[item]; });
+      const reviewer = draft.review === "yes"
+        ? String(draft.reviewer || "").trim() : "";
+      const entryDateValue = draft.date || todayISO();
+      const entryTableValue = String(draft.table || "").trim();
+      const successSummary = staffSummaryText();
       // Pairing: reviewer needs photo; removing reviewer removes photo.
       const photo = reviewer ? pendingPhoto : null;
       const photoHash = photoHashOf(photo);
@@ -4430,8 +4882,10 @@ $("dashboard").addEventListener("click", async ev => {
           " (" + dup.map(e => e.staffName + " " + fmtDateMY(e.date)).join(", ") +
           "). Simpan juga?")) return;
       }
-      if (reviewer && !photo)
-        return setMsg("Bukti foto wajib jika anda menambah ulasan Google. Muat naik tangkapan skrin ulasan, atau buang nama pengulas.", true);
+      if (reviewer && !photo) {
+        staffStep = 3; staffError = "Tambah foto ulasan";
+        renderDashboard(); return setMsg(staffError, true);
+      }
       if (editingEntryId) {
         const original = entries.find(e =>
           e.id === editingEntryId && e.staffUid === session.uid);
@@ -4445,11 +4899,11 @@ $("dashboard").addEventListener("click", async ev => {
         const history = [...(original.history || []),
           "Disunting oleh kakitangan " + fmtDateMY(todayISO())].slice(-20);
         await F.updateDoc(F.doc(fb.db, "entries", original.id), {
-          date: $("entryDate").value || todayISO(),
+          date: entryDateValue,
           staffUid: session.uid,
           staffName: session.name,
           qtys,
-          table: $("entryTable").value.trim() || "-",
+          table: entryTableValue || "-",
           reviewer,
           reviewCount: reviewer
             ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
@@ -4461,18 +4915,20 @@ $("dashboard").addEventListener("click", async ev => {
         });
         editingEntryId = null;
         pendingPhoto = null; pendingPhotoName = "";
-        entryDraft = null;
+        entryDraft = null; staffDraft = null;
+        staffStep = 1; staffNav = "add"; staffError = "";
+        staffSuccess = { summary: successSummary, offline: false };
         skipDraftCapture = true;
         renderDashboard();
-        setMsg("Rekod dikemas kini dan kembali kepada Menunggu. Jumlah kedudukan dikemas kini apabila Pengurus/Pentadbir membuka laman ini semula.");
+        setMsg("Rekod disimpan. Menunggu kelulusan pengurus");
         return;
       }
       const newData = {
-        date: $("entryDate").value || todayISO(),
+        date: entryDateValue,
         staffUid: session.uid,
         staffName: session.name,
         qtys,
-        table: $("entryTable").value.trim() || "-",
+        table: entryTableValue || "-",
         reviewer,
         reviewCount: reviewer
           ? reviewer.split(",").map(n => n.trim()).filter(Boolean).length : 0,
@@ -4491,10 +4947,12 @@ $("dashboard").addEventListener("click", async ev => {
         if (!saveOutbox()) { outbox.pop();
           return setMsg("Storan telefon penuh, rekod luar talian tidak dapat disimpan. Kosongkan ruang atau buang foto.", true); }
         pendingPhoto = null; pendingPhotoName = "";
-        entryDraft = null;
+        entryDraft = null; staffDraft = null;
+        staffStep = 1; staffNav = "add"; staffError = "";
+        staffSuccess = { summary: successSummary, offline: true };
         skipDraftCapture = true;
         renderDashboard();
-        setMsg("Tiada internet. Rekod disimpan dalam telefon ini dan akan dihantar secara automatik apabila internet kembali.");
+        setMsg("Disimpan dalam telefon ini. Ia akan dihantar apabila internet kembali.");
         return;
       }
       try {
@@ -4511,19 +4969,23 @@ $("dashboard").addEventListener("click", async ev => {
             attemptedAt: Date.now() });
           if (!saveOutbox()) { outbox.pop(); throw err; }
           pendingPhoto = null; pendingPhotoName = "";
-          entryDraft = null;
+          entryDraft = null; staffDraft = null;
+          staffStep = 1; staffNav = "add"; staffError = "";
+          staffSuccess = { summary: successSummary, offline: true };
           skipDraftCapture = true;
           renderDashboard();
-          setMsg("Tidak dapat menghubungi pelayan. Rekod disimpan dalam telefon ini dan akan dihantar secara automatik.");
+          setMsg("Disimpan dalam telefon ini. Ia akan dihantar apabila internet kembali.");
           return;
         }
         throw err;
       }
       pendingPhoto = null; pendingPhotoName = "";
-      entryDraft = null;
+      entryDraft = null; staffDraft = null;
+      staffStep = 1; staffNav = "add"; staffError = "";
+      staffSuccess = { summary: successSummary, offline: false };
       skipDraftCapture = true;
       renderDashboard();
-      setMsg("Rekod disimpan. Menunggu kelulusan Pengurus.");
+      setMsg("Rekod disimpan. Menunggu kelulusan pengurus");
     }
 
     if (action === "edit-entry") {
@@ -4534,17 +4996,15 @@ $("dashboard").addEventListener("click", async ev => {
         return setMsg("Dikunci: rekod lebih 3 hari tidak boleh disunting. Hubungi Pentadbir.", true);
       editingEntryId = entry.id;
       backPush({ kind: "edit", entryId: entry.id });
-      entryDraft = null;
+      entryDraft = null; staffDraft = null; staffSuccess = null;
+      staffStep = 1; staffNav = "add"; staffMoreView = null; staffError = "";
       pendingPhoto = (entry.photo && /^data:image\//.test(entry.photo))
         ? entry.photo : null;
       pendingPhotoName = "";
-      activeSection[session.role] = "entry";
-      saveUiPref("traklySection", activeSection);
       skipDraftCapture = true;
       renderDashboard();
-      setMsg("Menyunting rekod anda. Simpan perubahan akan mengembalikannya kepada Menunggu.");
-      const form = $("entryDate");
-      if (form) form.scrollIntoView({ behavior: "smooth", block: "start" });
+      setMsg("Sunting rekod");
+      window.scrollTo(0, 0);
       return;
     }
 
@@ -4553,7 +5013,8 @@ $("dashboard").addEventListener("click", async ev => {
       if (top && top.kind === "edit" && backCur > 0) { history.back(); return; }
       editingEntryId = null;
       pendingPhoto = null; pendingPhotoName = "";
-      entryDraft = null;
+      entryDraft = null; staffDraft = null;
+      staffStep = 1; staffNav = "entries"; staffError = "";
       skipDraftCapture = true;
       renderDashboard();
       setMsg("Suntingan dibatalkan.");
@@ -4563,7 +5024,8 @@ $("dashboard").addEventListener("click", async ev => {
     if (action === "remove-photo") {
       pendingPhoto = null; pendingPhotoName = "";
       renderPhotoUpload();
-      setMsg("Foto dibuang. Buang nama pengulas juga, atau muat naik bukti foto baharu.");
+      setMsg(session.role === "staff" ? "Tambah foto ulasan"
+        : "Foto dibuang. Buang nama pengulas juga, atau muat naik bukti foto baharu.");
       return;
     }
 
