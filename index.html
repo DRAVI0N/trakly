@@ -345,8 +345,6 @@ section>.card,section>.setup,.stats{animation:rise .45s ease both}
   box-shadow:0 0 0 2px var(--ring),0 6px 14px var(--ring)}
 .table-quick-status{min-height:20px;font-weight:800;color:var(--accent-strong);margin:0 0 8px}
 .pill.off{background:var(--tint);color:var(--accent-strong)}
-.shift-warn{background:var(--amber-bg);color:var(--amber);border:1px solid var(--line);
-  border-radius:16px;padding:10px 12px;font-weight:850;margin:10px 0}
 .board-row{padding:14px 2px;border-top:1px solid var(--line);border-radius:20px}
 .board-row.own{background:var(--tint);border:1px solid var(--line);padding:14px 12px;margin-top:8px}
 .rank{flex:0 0 34px;width:34px;height:34px;border-radius:50%;display:grid;place-items:center;
@@ -886,21 +884,7 @@ html.booting .wrap{visibility:hidden}
     ["Ketik meja, atau taip meja lain di bawah.", "Tap a table, or type another table below."],
     ["Meja lain, contoh: VIP 2", "Other table, e.g. VIP 2"],
     ["Pilihan meja pantas", "Quick table choices"],
-    ["Ringkasan Tutup Syif", "Shift Close Summary"],
-    ["Salin Ringkasan Tutup Syif", "Copy Shift Close Summary"],
-    ["Semak jumlah hari ini sebelum tutup syif. Rekod menunggu + diluluskan dikira.", "Check today's totals before closing the shift. Pending + approved entries count."],
-    ["Jumlah hari ini", "Today's totals"],
-    ["Kakitangan terbaik hari ini", "Best staff today"],
-    ["Tiada kakitangan terbaik hari ini lagi", "No best staff today yet"],
-    ["rekod masih Menunggu kelulusan", "entries still pending approval"],
-    ["Tiada rekod menunggu.", "No pending entries."],
-    ["Belum menghantar:", "Not yet submitted:"],
-    ["Hari cuti:", "Off day:"],
-    ["Amaran:", "Warning:"], ["— Hari cuti", "— Off day"],
     ["hari cuti diluluskan", "approved off day"],
-    ["Salin juga?", "Copy anyway?"],
-    ["Ringkasan tutup syif disalin. Tampal dalam kumpulan WhatsApp.", "Shift close summary copied. Paste it in the WhatsApp group."],
-    ["tiada rekod", "no entries"],
     ["Permintaan Hari Cuti", "Off Day Request"],
     ["Pilih tarikh cuti dan hantar permintaan. Pengurus akan meluluskan.", "Pick your off date and submit the request. The Manager will approve it."],
     ["Tarikh cuti", "Off date"],
@@ -1838,7 +1822,7 @@ function dailyGoal(monthlyTarget, month) {
   return Math.max(1, Math.ceil(target / daysInMonthISO(month)));
 }
 /* Only APPROVED off days count anywhere. Pending/rejected have no
-   effect on Missing list, shift close, WhatsApp report, or streak. */
+   effect on Missing list, WhatsApp report, or streak. */
 function approvedOffdayUids(date) {
   return new Set(offdays
     .filter(o => o.date === date && o.status === "approved")
@@ -3080,76 +3064,6 @@ function whatsappHTML() {
     '<button class="btn green" type="button" data-action="copy-report">Salin Laporan WhatsApp</button></div>';
 }
 
-/* ---------- Shift close summary (Manager/Admin, staff only) ---------- */
-function shiftCloseData(date) {
-  const day = entries.filter(e => e.date === date && e.status !== "rejected");
-  const staffUsers = users.filter(u => u.role === "staff");
-  const staffUids = new Set(staffUsers.map(u => u.uid));
-  // Staff only: Manager does not take orders and is never listed/counted.
-  const staffDay = day.filter(e => staffUids.has(e.staffUid));
-  const offUids = approvedOffdayUids(date);
-  const submitted = new Set(staffDay.map(e => e.staffUid));
-  const rows = staffUsers
-    .filter(u => u.active || submitted.has(u.uid))
-    .map(u => {
-      const t = totals(staffDay.filter(e => e.staffUid === u.uid));
-      return { uid: u.uid, name: u.name, t, score: boardScore(t),
-        off: offUids.has(u.uid), submitted: submitted.has(u.uid) };
-    })
-    .sort((a, b) => b.score - a.score ||
-      String(a.name).localeCompare(String(b.name)));
-  const bestScore = Math.max(0, ...rows.filter(r => !r.off)
-    .map(r => r.score));
-  return {
-    date, t: totals(staffDay), rows,
-    pending: staffDay.filter(e => e.status === "pending").length,
-    missing: staffUsers.filter(u => u.active &&
-      !submitted.has(u.uid) && !offUids.has(u.uid)),
-    offStaff: staffUsers.filter(u => offUids.has(u.uid)),
-    best: bestScore > 0
-      ? rows.filter(r => !r.off && r.score === bestScore) : []
-  };
-}
-function shiftCloseText(date) {
-  const d = shiftCloseData(date || todayISO());
-  const months = ["Januari","Februari","Mac","April","Mei","Jun","Julai",
-    "Ogos","September","Oktober","November","Disember"];
-  const dt = new Date(d.date + "T00:00:00");
-  let out = "Ringkasan Tutup Syif\nChakz Ayer 8 · " + dt.getDate() + " " +
-    months[dt.getMonth()] + " " + dt.getFullYear() + "\n\nJumlah hari ini:\n";
-  appConfig.items.forEach(i => { out += i + ": " + (d.t[i] || 0) + "\n"; });
-  out += "Google Reviews: " + (d.t.reviews || 0) + "\n\nKakitangan:\n";
-  d.rows.forEach((r, idx) => {
-    const parts = appConfig.items.map(i => i + " " + (r.t[i] || 0));
-    parts.push("Google Reviews " + (r.t.reviews || 0));
-    out += (idx + 1) + ") " + r.name + " — " +
-      (r.off && !r.submitted ? "Hari cuti"
-        : r.submitted ? parts.join(" · ") : "tiada rekod") + "\n";
-  });
-  out += "\nKakitangan terbaik hari ini: " +
-    (d.best.length ? d.best.map(r => r.name).join(", ")
-      : "Tiada kakitangan terbaik hari ini lagi") + "\n";
-  out += d.missing.length
-    ? "Belum menghantar: " + d.missing.map(u => u.name).join(", ") + "\n"
-    : "Semua kakitangan telah menghantar hari ini.\n";
-  if (d.offStaff.length)
-    out += "Hari cuti: " + d.offStaff.map(u => u.name).join(", ") + "\n";
-  out += d.pending > 0
-    ? "Amaran: " + d.pending + " rekod masih Menunggu kelulusan."
-    : "Tiada rekod menunggu.";
-  return window.traklyTr(out.trim());
-}
-function shiftCloseHTML() {
-  const d = shiftCloseData(todayISO());
-  return '<div class="card" data-group="reports"><h2>Ringkasan Tutup Syif</h2>' +
-    '<p class="card-sub">Semak jumlah hari ini sebelum tutup syif. Rekod menunggu + diluluskan dikira.</p>' +
-    (d.pending > 0
-      ? '<p class="shift-warn">Amaran: ' + d.pending +
-        ' rekod masih Menunggu kelulusan.</p>' : "") +
-    "<pre>" + esc(shiftCloseText(todayISO())) + "</pre>" +
-    '<button class="btn green" type="button" data-action="copy-shift-close">Salin Ringkasan Tutup Syif</button></div>';
-}
-
 /* ---------- Off day requests ---------- */
 function offdayStatusPill(o) {
   if (o.status === "approved")
@@ -3990,7 +3904,7 @@ function managerHTML() {
   return statsHTML(entries.filter(e => e.status !== "rejected")) +
     sectionNavHTML([["reports", "Laporan"], ["board", "Kedudukan"],
       ["security", "Keselamatan"]]) +
-    missingHTML() + whatsappHTML() + shiftCloseHTML() + offdayRequestsHTML() + compareHTML() + weekdayHTML() +
+    missingHTML() + whatsappHTML() + offdayRequestsHTML() + compareHTML() + weekdayHTML() +
     '<div class="card" data-group="reports" data-entries-card><h2>Semua Rekod Kakitangan</h2>' +
     bulkToolsHTML() +
     entryFilterHTML("all", filterEntriesList(entries, entryFilter).length, entries.length) +
@@ -4049,7 +3963,7 @@ function adminHTML() {
     (appConfig.targets.reviews || 0) + '"></div></div>' +
     '<button class="btn" type="button" data-action="save-targets" style="margin-top:12px">Simpan sasaran</button></div>' +
     perStaffTargetsHTML() +
-    missingHTML() + whatsappHTML() + shiftCloseHTML() + offdayRequestsHTML() + compareHTML() + weekdayHTML() +
+    missingHTML() + whatsappHTML() + offdayRequestsHTML() + compareHTML() + weekdayHTML() +
     '<div class="card" data-group="reports" data-entries-card><h2>Semua Rekod (Pentadbir boleh memadam)</h2>' +
     bulkToolsHTML() +
     entryFilterHTML("all", filterEntriesList(entries, entryFilter).length, entries.length) +
@@ -5038,20 +4952,6 @@ $("dashboard").addEventListener("click", async ev => {
       setMsg((approve ? "Hari cuti diluluskan untuk "
                       : "Hari cuti ditolak untuk ") +
         req.staffName + " · " + fmtDateMY(req.date) + ".");
-      return;
-    }
-
-    if (action === "copy-shift-close") {
-      const d = shiftCloseData(todayISO());
-      if (d.pending > 0 && !confirm(
-        "Amaran: " + d.pending +
-        " rekod masih Menunggu kelulusan. Salin juga?")) return;
-      try {
-        await navigator.clipboard.writeText(shiftCloseText(todayISO()));
-        setMsg("Ringkasan tutup syif disalin. Tampal dalam kumpulan WhatsApp.");
-      } catch (e) {
-        setMsg("Salinan gagal dalam pelayar ini. Pilih teks laporan di atas dan salin secara manual.", true);
-      }
       return;
     }
 
