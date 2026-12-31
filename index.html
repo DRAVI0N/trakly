@@ -2436,10 +2436,10 @@ $("exportConfirmBtn").addEventListener("click", () => {
 
 
 // Admin password reset: instant via Cloudflare Worker (free tier).
-// REPLACE WORKERS_SUBDOMAIN with the real workers.dev subdomain after
+// REPLACE dravi00n with the real workers.dev subdomain after
 // `wrangler deploy`. If the worker is unreachable, falls back to the
 // RSA-OAEP encrypted queue applied by GitHub Actions within ~5 minutes.
-const RESET_ENDPOINT = "https://trakly-reset.WORKERS_SUBDOMAIN.workers.dev";
+const RESET_ENDPOINT = "https://trakly-reset.dravi00n.workers.dev";
 const PW_RESET_PUBLIC_KEY_B64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv36Wg1+iOy2xUWLYzTGAD3bbrjpf8IBh6VK8BwUQotZICCS8sF8ddlvgLsqEmWNYL2+Vm1lkmp2J54vEVYnTplBi6drVo3/ZH9LbR6DZhXFQK/6hzfu5FxJZb/iafPiz745oHqe9FKfBWtNclrlRzEDJz1kwctfftf3Rog4Xqz/lkQTM7wTwIeGH4gaDinJojcawgxtntQbX6YGMCxnIANJmGc6c1p9ehJrkdXKv+Wgm4w22ZnzSWKDUz/FxUIEvg1emO3VrgjkjzuyY1c5F041rgIujtuouUG1Z8IYp3IbGSqd96vFFuWBHPXV9outLdfNMsptfV08lv+BHg9XaVwIDAQAB";
 let resetTarget = null;
 async function encryptResetPassword(password) {
@@ -2483,7 +2483,7 @@ $("resetConfirmBtn").addEventListener("click", async () => {
   btn.disabled = true;
   const name = resetTarget.name;
   try {
-    if (!RESET_ENDPOINT.includes("WORKERS_SUBDOMAIN")) {
+    if (!RESET_ENDPOINT.includes("dravi00n")) {
       const idToken = await fb.auth.currentUser.getIdToken();
       const ctrl = new AbortController();
       const timer = setTimeout(() => ctrl.abort(), 8000);
