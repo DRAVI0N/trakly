@@ -2384,7 +2384,7 @@ $("exportConfirmBtn").addEventListener("click", () => {
 
 // Admin password reset: password is RSA-OAEP encrypted in the browser;
 // only the private key in the public repo secrets can decrypt it.
-const PW_RESET_PUBLIC_KEY_B64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnDcEZTDs/ZNFCwfnhuquo8bPsdKzZ00ucqeHhYDsFPZYRlB53uWJzpqayBeeXwj6WxNnABG5g0fJwWviJCBtwMyNqRwSniWpcRFDZuSB5FFSVD3W6kvW08Wvts6Hb4HZiWxjFgDsXBtb0vGnwBO6QxKkWO6FgyqrxgF/zsTUqqyufxZuSMS5hjkHpwEx1epGqhVCPDrCjTTL+lEAem4iexFft5NMfOKjiJK15KOZboXFvuxNDgrrF4LQHidIei2i/6KjWaZpjwlUmadpdkWp9hGXDxPFLU+dMaJzfWvlVGHlfeE3V0Wt90JcexHKMbMkIi88sN/NNI+hr5+oDmC/WwIDAQAB";
+const PW_RESET_PUBLIC_KEY_B64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv36Wg1+iOy2xUWLYzTGAD3bbrjpf8IBh6VK8BwUQotZICCS8sF8ddlvgLsqEmWNYL2+Vm1lkmp2J54vEVYnTplBi6drVo3/ZH9LbR6DZhXFQK/6hzfu5FxJZb/iafPiz745oHqe9FKfBWtNclrlRzEDJz1kwctfftf3Rog4Xqz/lkQTM7wTwIeGH4gaDinJojcawgxtntQbX6YGMCxnIANJmGc6c1p9ehJrkdXKv+Wgm4w22ZnzSWKDUz/FxUIEvg1emO3VrgjkjzuyY1c5F041rgIujtuouUG1Z8IYp3IbGSqd96vFFuWBHPXV9outLdfNMsptfV08lv+BHg9XaVwIDAQAB";
 let resetTarget = null;
 async function encryptResetPassword(password) {
   const der = Uint8Array.from(atob(PW_RESET_PUBLIC_KEY_B64), c => c.charCodeAt(0));
