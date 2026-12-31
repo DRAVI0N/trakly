@@ -39,7 +39,7 @@ test("tampered payload rejected", async () => {
 });
 test("origin + bearer parsing", () => {
   assert.equal(isAllowedOrigin("https://trakly-drav.web.app"), true);
-  assert.equal(isAllowedOrigin("http://localhost:5000"), true);
+  assert.equal(isAllowedOrigin("http://localhost:5000"), false);
   assert.equal(isAllowedOrigin("https://evil.example"), false);
   assert.equal(isAllowedOrigin(""), false);
   assert.equal(parseBearer("Bearer abc.def-1_2"), "abc.def-1_2");
