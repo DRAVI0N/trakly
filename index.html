@@ -782,6 +782,21 @@ html.booting .wrap{visibility:hidden}
     </div>
   </div>
 </div>
+<div class="sheet-backdrop" id="resetSheet" hidden>
+  <div class="sheet" role="dialog" aria-modal="true" aria-labelledby="resetSheetTitle">
+    <h2 id="resetSheetTitle">Tetapkan semula kata laluan</h2>
+    <p class="mut" id="resetSheetSub">Kata laluan lama tidak diperlukan.</p>
+    <label for="resetNewPass">Kata laluan baharu</label>
+    <input id="resetNewPass" type="password" autocomplete="new-password" maxlength="100" placeholder="Minimum 6 aksara">
+    <label for="resetNewPass2">Sahkan kata laluan baharu</label>
+    <input id="resetNewPass2" type="password" autocomplete="new-password" maxlength="100">
+    <p class="mut">Kata laluan baharu akan berkuat kuasa dalam masa kira-kira 5 minit.</p>
+    <div class="sheet-actions">
+      <button class="ghost" type="button" id="resetCancelBtn">Batal</button>
+      <button class="btn green" type="button" id="resetConfirmBtn">Tetapkan semula kata laluan</button>
+    </div>
+  </div>
+</div>
 <div class="sheet-backdrop" id="exitSheet" hidden>
   <div class="sheet" role="alertdialog" aria-modal="true" aria-labelledby="exitTitle">
     <h2 id="exitTitle">Keluar daripada Chakz Penjejak Jualan?</h2>
@@ -1090,7 +1105,6 @@ html.booting .wrap{visibility:hidden}
     ["Nama penuh", "Full name"],
     ["Nama pengguna (untuk log masuk)", "Username (for login)"],
     ["Peranan", "Role"], ["Kata laluan sementara", "Temporary password"],
-    ["Berikan kata laluan ini kepada kakitangan. Kakitangan tidak boleh menukar kata laluan sendiri. Pentadbir tidak boleh menukar kata laluan orang lain dalam versi percuma ini.", "Give this password to the staff member. Staff cannot change their own password. The Admin cannot change another person's password in this free version."],
     ["Cipta akaun", "Create account"],
     ["Akaun dicipta:", "Account created:"],
     ["nama pengguna:", "username:"], ["(nama pengguna:", "(username:"],
@@ -1135,6 +1149,16 @@ html.booting .wrap{visibility:hidden}
     ["Kata laluan baharu", "New password"],
     ["Sahkan kata laluan baharu", "Confirm new password"],
     ["Tukar kata laluan", "Change password"],
+    ["Tetapkan semula kata laluan", "Reset password"],
+    ["Kata laluan lama tidak diperlukan.", "The old password is not needed."],
+    ["Kata laluan baharu akan berkuat kuasa dalam masa kira-kira 5 minit.", "The new password will take effect within about 5 minutes."],
+    ["Tetapan semula kata laluan untuk", "Password reset for"],
+    ["telah dimasukkan ke dalam barisan dan akan berkuat kuasa dalam masa kira-kira 5 minit.", "has been queued and will take effect within about 5 minutes."],
+    ["Hanya Pentadbir boleh menetapkan semula kata laluan kakitangan.", "Only the Admin can reset staff passwords."],
+    ["Kata laluan baharu tidak boleh melebihi 100 aksara.", "New password must be at most 100 characters."],
+    ["Tetapan semula kata laluan terakhir:", "Latest password reset:"],
+    ["berjaya", "succeeded"], ["gagal — sila cuba lagi", "failed — please try again"],
+    ["Berikan kata laluan ini kepada kakitangan. Kakitangan tidak boleh menukar kata laluan sendiri. Pentadbir boleh menetapkan semula kata laluan mereka dengan butang Tetapkan semula kata laluan di atas.", "Give this password to the staff member. Staff cannot change their own password. The Admin can reset their password with the Reset password button above."],
     ["Eksport fail Excel profesional (helaian Ringkasan + Rekod), CSV, atau laporan PDF dengan kedudukan, graf dan butiran penuh. Anda akan memilih julat tarikh dahulu.", "Export a professional Excel file (Summary + Entries sheets), CSV, or a PDF report with leaderboard, graphs and full details. You will choose a date range first."],
     ["PDF: pada skrin cetakan pilih", "PDF: on the print screen choose"],
     ["Simpan sebagai PDF", "Save as PDF"],
@@ -1450,6 +1474,7 @@ const $ = id => document.getElementById(id);
 let fb = null;              // {app, auth, db, A: auth module, F: firestore module}
 let session = null;         // {uid, name, username, role, email}
 let users = [];             // manager/admin only
+let resetResults = [];      // admin only: latest password reset results
 let entries = [];
 let decidingIds = new Set();  // entries with approve/reject in flight
 let selectedIds = new Set();  // pending entries ticked for bulk approve
@@ -2242,6 +2267,13 @@ function startListeners() {
     updatePendingTitle();
   }, e => setMsg(friendlyError(e), true)));
 
+  if (session.role === "admin") {
+    unsubs.push(F.onSnapshot(F.collection(fb.db, "passwordResetResults"), snap => {
+      resetResults = snap.docs.map(d => ({ id: d.id, ...d.data() }))
+        .sort((a, b) => ((b.at?.toMillis?.() || 0) - (a.at?.toMillis?.() || 0)));
+      renderDashboard();
+    }, () => {}));
+  } else resetResults = [];
   if (session.role !== "staff") {
     unsubs.push(F.onSnapshot(F.collection(fb.db, "users"), snap => {
       users = snap.docs.map(d => ({ uid: d.id, ...d.data() }))
@@ -2347,6 +2379,66 @@ $("exportConfirmBtn").addEventListener("click", () => {
   if (exportFormat === "pdf") exportPDF(range);
   else if (exportFormat === "excel") exportExcel(range);
   else exportCSV(range);
+});
+
+
+// Admin password reset: password is RSA-OAEP encrypted in the browser;
+// only the private key in the public repo secrets can decrypt it.
+const PW_RESET_PUBLIC_KEY_B64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAnDcEZTDs/ZNFCwfnhuquo8bPsdKzZ00ucqeHhYDsFPZYRlB53uWJzpqayBeeXwj6WxNnABG5g0fJwWviJCBtwMyNqRwSniWpcRFDZuSB5FFSVD3W6kvW08Wvts6Hb4HZiWxjFgDsXBtb0vGnwBO6QxKkWO6FgyqrxgF/zsTUqqyufxZuSMS5hjkHpwEx1epGqhVCPDrCjTTL+lEAem4iexFft5NMfOKjiJK15KOZboXFvuxNDgrrF4LQHidIei2i/6KjWaZpjwlUmadpdkWp9hGXDxPFLU+dMaJzfWvlVGHlfeE3V0Wt90JcexHKMbMkIi88sN/NNI+hr5+oDmC/WwIDAQAB";
+let resetTarget = null;
+async function encryptResetPassword(password) {
+  const der = Uint8Array.from(atob(PW_RESET_PUBLIC_KEY_B64), c => c.charCodeAt(0));
+  const key = await crypto.subtle.importKey("spki", der.buffer,
+    { name: "RSA-OAEP", hash: "SHA-256" }, false, ["encrypt"]);
+  const cipher = await crypto.subtle.encrypt({ name: "RSA-OAEP" }, key,
+    new TextEncoder().encode(password));
+  let bin = "";
+  for (const b of new Uint8Array(cipher)) bin += String.fromCharCode(b);
+  return btoa(bin);
+}
+function openResetSheet(person) {
+  resetTarget = person;
+  $("resetSheetSub").textContent = person.name + " · " +
+    "Kata laluan lama tidak diperlukan.";
+  $("resetNewPass").value = "";
+  $("resetNewPass2").value = "";
+  $("resetSheet").hidden = false;
+  $("resetNewPass").focus();
+}
+function closeResetSheet() { $("resetSheet").hidden = true; resetTarget = null; $("resetNewPass").value = ""; $("resetNewPass2").value = ""; }
+$("resetCancelBtn").addEventListener("click", closeResetSheet);
+$("resetSheet").addEventListener("click", ev => {
+  if (ev.target === $("resetSheet")) closeResetSheet();
+});
+document.addEventListener("keydown", ev => {
+  if (ev.key === "Escape" && !$("resetSheet").hidden) closeResetSheet();
+});
+$("resetConfirmBtn").addEventListener("click", async () => {
+  if (!resetTarget || !session || session.role !== "admin")
+    return setMsg("Hanya Pentadbir boleh menetapkan semula kata laluan kakitangan.", true);
+  const pass = $("resetNewPass").value;
+  if (pass.length < 6)
+    return setMsg("Kata laluan baharu mesti sekurang-kurangnya 6 aksara.", true);
+  if (pass.length > 100)
+    return setMsg("Kata laluan baharu tidak boleh melebihi 100 aksara.", true);
+  if (pass !== $("resetNewPass2").value)
+    return setMsg("Kata laluan baharu dan pengesahan kata laluan tidak sepadan.", true);
+  const btn = $("resetConfirmBtn");
+  btn.disabled = true;
+  try {
+    const ciphertext = await encryptResetPassword(pass);
+    await fb.F.addDoc(fb.F.collection(fb.db, "passwordResets"), {
+      targetUid: resetTarget.uid, targetName: resetTarget.name,
+      ciphertext, status: "pending", createdBy: session.uid,
+      createdAt: fb.F.serverTimestamp()
+    });
+    const name = resetTarget.name;
+    closeResetSheet();
+    setMsg("Tetapan semula kata laluan untuk " + name +
+      " telah dimasukkan ke dalam barisan dan akan berkuat kuasa dalam masa kira-kira 5 minit.");
+  } catch (e) {
+    setMsg(friendlyError(e), true);
+  } finally { btn.disabled = false; }
 });
 
 $("logoutBtn").addEventListener("click", async () => {
@@ -4345,6 +4437,8 @@ function adminHTML() {
     esc(roleLabelText(u.role)) + " &middot; nama pengguna: " + esc(u.username || "-") + "</span></span>" +
     (u.active ? '<span class="pill ok">Aktif</span>'
               : '<span class="pill bad">Tidak aktif</span>') +
+    '<button class="ghost small" type="button" data-action="reset-password" data-uid="' +
+    esc(u.uid) + '">Tetapkan semula kata laluan</button>' +
     '<button class="ghost small" type="button" data-action="toggle-staff" data-uid="' +
     esc(u.uid) + '">' + (u.active ? "Nyahaktifkan" : "Aktifkan") + "</button></div>"
   ).join("") || '<p class="mut">Belum ada akaun kakitangan atau pengurus. Cipta yang pertama di bawah.</p>';
@@ -4359,6 +4453,9 @@ function adminHTML() {
       ["security", "Keselamatan"]]) +
     '<div class="card" data-group="accounts"><h2>Akaun Kakitangan dan Pengurus</h2>' +
     '<p class="card-sub">' + accountCount + ' akaun. Kakitangan yang dinyahaktifkan tidak boleh log masuk.</p>' +
+    (resetResults.length ? '<p class="mut">Tetapan semula kata laluan terakhir: ' +
+      esc(resetResults[0].targetName || "") + " — " +
+      (resetResults[0].status === "done" ? "berjaya" : "gagal — sila cuba lagi") + "</p>" : "") +
     staffRows + "</div>" +
     '<div class="card" data-group="accounts"><h2>Cipta Akaun</h2>' +
     '<p class="card-sub">Kakitangan tidak mendaftar sendiri. Anda mencipta log masuk mereka di sini.</p>' +
@@ -4370,7 +4467,7 @@ function adminHTML() {
     '<option value="staff">Kakitangan</option><option value="manager">Pengurus</option></select></div>' +
     '<div><label for="newPass">Kata laluan sementara</label>' +
     '<input id="newPass" type="password" autocomplete="new-password" placeholder="Minimum 6 aksara"></div></div>' +
-    '<p class="mut">Berikan kata laluan ini kepada kakitangan. Kakitangan tidak boleh menukar kata laluan sendiri. Pentadbir tidak boleh menukar kata laluan orang lain dalam versi percuma ini.</p>' +
+    '<p class="mut">Berikan kata laluan ini kepada kakitangan. Kakitangan tidak boleh menukar kata laluan sendiri. Pentadbir boleh menetapkan semula kata laluan mereka dengan butang Tetapkan semula kata laluan di atas.</p>' +
     '<button class="btn" type="button" data-action="create-account" style="margin-top:12px">Cipta akaun</button></div>' +
     '<div class="card" data-group="menu"><h2>Item Menu</h2>' +
     '<p class="card-sub">Item baharu akan terus muncul dalam borang rekod kakitangan.</p>' +
@@ -5253,6 +5350,14 @@ $("dashboard").addEventListener("click", async ev => {
       }
       setMsg("Akaun dicipta: " + name + " (nama pengguna: " + username +
         "). Berikan kata laluan sementara kepada mereka.");
+    }
+
+    if (action === "reset-password") {
+      if (session.role !== "admin")
+        return setMsg("Hanya Pentadbir boleh menetapkan semula kata laluan kakitangan.", true);
+      const person = users.find(u => u.uid === btn.dataset.uid &&
+        u.role !== "admin");
+      if (person) openResetSheet(person);
     }
 
     if (action === "toggle-staff") {
