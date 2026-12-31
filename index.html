@@ -790,7 +790,7 @@ html.booting .wrap{visibility:hidden}
     <input id="resetNewPass" type="password" autocomplete="new-password" maxlength="100" placeholder="Minimum 6 aksara">
     <label for="resetNewPass2">Sahkan kata laluan baharu</label>
     <input id="resetNewPass2" type="password" autocomplete="new-password" maxlength="100">
-    <p class="mut">Kata laluan baharu akan berkuat kuasa dalam masa kira-kira 5 minit.</p>
+    <p class="mut">Kata laluan baharu akan berkuat kuasa serta-merta.</p>
     <div class="sheet-actions">
       <button class="ghost" type="button" id="resetCancelBtn">Batal</button>
       <button class="btn green" type="button" id="resetConfirmBtn">Tetapkan semula kata laluan</button>
@@ -1151,7 +1151,8 @@ html.booting .wrap{visibility:hidden}
     ["Tukar kata laluan", "Change password"],
     ["Tetapkan semula kata laluan", "Reset password"],
     ["Kata laluan lama tidak diperlukan.", "The old password is not needed."],
-    ["Kata laluan baharu akan berkuat kuasa dalam masa kira-kira 5 minit.", "The new password will take effect within about 5 minutes."],
+    ["Kata laluan baharu akan berkuat kuasa serta-merta.", "The new password will take effect immediately."],
+    ["telah ditetapkan semula serta-merta.", "has been reset immediately."],
     ["Tetapan semula kata laluan untuk", "Password reset for"],
     ["telah dimasukkan ke dalam barisan dan akan berkuat kuasa dalam masa kira-kira 5 minit.", "has been queued and will take effect within about 5 minutes."],
     ["Hanya Pentadbir boleh menetapkan semula kata laluan kakitangan.", "Only the Admin can reset staff passwords."],
@@ -2382,8 +2383,11 @@ $("exportConfirmBtn").addEventListener("click", () => {
 });
 
 
-// Admin password reset: password is RSA-OAEP encrypted in the browser;
-// only the private key in the public repo secrets can decrypt it.
+// Admin password reset: instant via Cloudflare Worker (free tier).
+// REPLACE WORKERS_SUBDOMAIN with the real workers.dev subdomain after
+// `wrangler deploy`. If the worker is unreachable, falls back to the
+// RSA-OAEP encrypted queue applied by GitHub Actions within ~5 minutes.
+const RESET_ENDPOINT = "https://trakly-reset.WORKERS_SUBDOMAIN.workers.dev";
 const PW_RESET_PUBLIC_KEY_B64 = "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAv36Wg1+iOy2xUWLYzTGAD3bbrjpf8IBh6VK8BwUQotZICCS8sF8ddlvgLsqEmWNYL2+Vm1lkmp2J54vEVYnTplBi6drVo3/ZH9LbR6DZhXFQK/6hzfu5FxJZb/iafPiz745oHqe9FKfBWtNclrlRzEDJz1kwctfftf3Rog4Xqz/lkQTM7wTwIeGH4gaDinJojcawgxtntQbX6YGMCxnIANJmGc6c1p9ehJrkdXKv+Wgm4w22ZnzSWKDUz/FxUIEvg1emO3VrgjkjzuyY1c5F041rgIujtuouUG1Z8IYp3IbGSqd96vFFuWBHPXV9outLdfNMsptfV08lv+BHg9XaVwIDAQAB";
 let resetTarget = null;
 async function encryptResetPassword(password) {
@@ -2425,14 +2429,37 @@ $("resetConfirmBtn").addEventListener("click", async () => {
     return setMsg("Kata laluan baharu dan pengesahan kata laluan tidak sepadan.", true);
   const btn = $("resetConfirmBtn");
   btn.disabled = true;
+  const name = resetTarget.name;
   try {
+    if (!RESET_ENDPOINT.includes("WORKERS_SUBDOMAIN")) {
+      const idToken = await fb.auth.currentUser.getIdToken();
+      const ctrl = new AbortController();
+      const timer = setTimeout(() => ctrl.abort(), 8000);
+      try {
+        const res = await fetch(RESET_ENDPOINT, {
+          method: "POST", signal: ctrl.signal,
+          headers: { "Content-Type": "application/json",
+            Authorization: "Bearer " + idToken },
+          body: JSON.stringify({ targetUid: resetTarget.uid, newPassword: pass })
+        });
+        const data = await res.json().catch(() => null);
+        if (res.status >= 400 && res.status < 500)
+          return setMsg("Tetapan semula kata laluan gagal. Sila cuba lagi.", true);
+        if (res.ok && data && data.ok) {
+          closeResetSheet();
+          setMsg("Tetapan semula kata laluan untuk " + name +
+            " telah ditetapkan semula serta-merta.");
+          return;
+        }
+      } catch (e) { /* fall through to encrypted queue */ }
+      finally { clearTimeout(timer); }
+    }
     const ciphertext = await encryptResetPassword(pass);
     await fb.F.addDoc(fb.F.collection(fb.db, "passwordResets"), {
       targetUid: resetTarget.uid, targetName: resetTarget.name,
       ciphertext, status: "pending", createdBy: session.uid,
       createdAt: fb.F.serverTimestamp()
     });
-    const name = resetTarget.name;
     closeResetSheet();
     setMsg("Tetapan semula kata laluan untuk " + name +
       " telah dimasukkan ke dalam barisan dan akan berkuat kuasa dalam masa kira-kira 5 minit.");
