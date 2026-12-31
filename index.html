@@ -648,6 +648,29 @@ html.booting .wrap{visibility:hidden}
 .staff-success-check{width:72px;height:72px;margin:0 auto 14px;border-radius:50%;display:grid;place-items:center;background:linear-gradient(135deg,var(--accent-2),var(--accent));color:var(--on-accent);font-size:40px;font-weight:900}
 .staff-success .btn{margin-top:12px}
 @media(max-width:420px){.staff-not-sold{min-width:96px}.staff-stepper button{width:50px;height:50px}.staff-stepper input{width:56px}}
+/* Simple Manager/Admin: compact, Approve first, bottom nav like staff */
+.admin-shell{padding-bottom:calc(96px + env(safe-area-inset-bottom))}
+.admin-shell .card{border-radius:22px;padding:16px 15px;margin-top:12px}
+.admin-shell .card h2{font-size:18px;min-height:48px}
+.admin-shell .btn{min-height:48px;padding:10px 16px;border-radius:16px;font-size:15px}
+.admin-shell .ghost{min-height:48px;padding:9px 14px;border-radius:16px;font-size:14px}
+.admin-shell input,.admin-shell select{min-height:48px;border-radius:14px;padding:10px 12px}
+.admin-shell label{margin-top:10px}
+.admin-shell .stats{margin-top:12px;gap:8px}
+.admin-shell .stat{padding:10px 12px;border-radius:18px}
+.admin-shell .stat b{font-size:22px}
+.admin-shell .person{padding:9px 2px;gap:9px}
+.admin-shell .avatar{flex-basis:40px;width:40px;height:40px;font-size:14px}
+.admin-shell .bulk-tools{margin:8px 0;gap:8px}
+.admin-shell .bulk-bar{bottom:calc(88px + env(safe-area-inset-bottom));border-radius:18px;padding:8px}
+.admin-shell .bulk-bar .btn{min-width:150px}
+.admin-shell .actions{gap:8px;margin-top:10px}
+.admin-shell .entry-item{padding:12px 0;border-top:1px solid var(--line)}
+.admin-shell .entry-item:first-of-type{border-top:0}
+.admin-shell .staff-more-row{min-height:54px;border-radius:16px;margin-top:8px;padding:10px 14px}
+.admin-bottom-nav button{position:relative}
+.admin-bottom-nav .nav-badge{position:absolute;top:6px;right:10px;margin:0}
+.admin-pending-title{display:flex;align-items:center;gap:8px}
 </style>
 </head>
 <body>
@@ -1285,7 +1308,7 @@ html.booting .wrap{visibility:hidden}
     ["Tiada foto diperlukan.", "No photo needed."],
     ["Tiada ulasan", "No review"],
     ["Ulasan Google: Ya", "Google review: Yes"],
-    ["Navigasi kakitangan", "Staff navigation"],
+    ["Navigasi kakitangan", "Staff navigation"], ["Navigasi", "Navigation"],
     ["Langkah rekod", "Entry steps"],
     ["Kurangkan", "Decrease"],
     ["Nama pelanggan", "Customer name"],
@@ -1531,6 +1554,8 @@ let staffSuccess = null;
 let staffFilterOpen = false;
 let staffShowOlder = false;
 let staffMoreView = null;   // board | offday | target
+let adminNav = "approve";   // approve | entries | more (manager/admin)
+let adminMoreView = null;   // board|menu|accounts|backup|security|create
 let toastTimer = null;
 let toastSection = null;
 let winnerAggs = {};
@@ -1664,9 +1689,9 @@ function setSectionBack(role, key) {
     renderDashboard();
     return;
   }
-  activeSection[role] = key;
-  saveUiPref("traklySection", activeSection);
-  applySection();
+  const mapped = mapAdminSection(key);
+  adminNav = mapped[0]; adminMoreView = mapped[1];
+  renderDashboard();
 }
 function staffGo(nav, moreView) {
   const from = { nav: staffNav, more: staffMoreView };
@@ -1683,6 +1708,27 @@ function staffGoStep(step) {
   staffStep = step; staffError = "";
   renderDashboard();
   window.scrollTo(0, 0);
+}
+function adminGo(nav, moreView) {
+  const from = { nav: adminNav, more: adminMoreView };
+  const to = { nav, more: moreView === undefined ? adminMoreView : moreView };
+  if (from.nav !== to.nav || from.more !== to.more)
+    backPush({ kind: "adminNav", from, to });
+  adminNav = to.nav; adminMoreView = to.more;
+  renderDashboard();
+  window.scrollTo(0, 0);
+}
+function mapAdminSection(key) {
+  if (key === "reports" || key === "approve") return ["approve", null];
+  if (key === "entries" || key === "entry") return ["entries", null];
+  if (key === "board") return ["more", "board"];
+  if (key === "accounts") return ["more", "accounts"];
+  if (key === "menu") return ["more", "menu"];
+  if (key === "backup") return ["more", "backup"];
+  if (key === "security") return ["more", "security"];
+  if (key === "create") return ["more", "create"];
+  if (key === "more") return ["more", null];
+  return ["approve", null];
 }
 function cancelEditBack() {
   if (!editingEntryId) return;
@@ -1709,6 +1755,9 @@ function backUndo(a) {
   else if (a.kind === "staffStep") {
     staffStep = a.from; staffError = ""; renderDashboard();
   }
+  else if (a.kind === "adminNav") {
+    adminNav = a.from.nav; adminMoreView = a.from.more; renderDashboard();
+  }
   else if (a.kind === "setupCard") $("firstAdminCard").classList.add("hidden");
   else if (a.kind === "verifyCard") $("verifyCard").classList.add("hidden");
 }
@@ -1727,6 +1776,9 @@ function backRedo(a) {
   }
   else if (a.kind === "staffStep") {
     staffStep = a.to; staffError = ""; renderDashboard();
+  }
+  else if (a.kind === "adminNav") {
+    adminNav = a.to.nav; adminMoreView = a.to.more; renderDashboard();
   }
   else if (a.kind === "setupCard") $("firstAdminCard").classList.remove("hidden");
   else if (a.kind === "verifyCard") $("verifyCard").classList.remove("hidden");
@@ -2139,7 +2191,7 @@ async function onAuthChanged(user) {
     document.title = window.traklyTr("Chakz Penjejak Jualan");
     if (boardAggUnsub) { boardAggUnsub(); boardAggUnsub = null; }
     session = null;
-    staffNav = "add"; staffStep = 1; staffDraft = null;
+    staffNav = "add"; staffStep = 1; staffDraft = null; adminNav = "approve"; adminMoreView = null;
     staffSuccess = null; staffMoreView = null; staffError = "";
     editingEntryId = null; pendingPhoto = null; pendingPhotoName = "";
     $("appView").classList.add("hidden");
@@ -2183,7 +2235,7 @@ async function onAuthChanged(user) {
     $("appView").classList.remove("hidden");
     $("whoami").textContent = session.name;
     $("roleLabel").textContent = roleLabelText(session.role);
-    staffNav = "add"; staffStep = 1; staffDraft = null;
+    staffNav = "add"; staffStep = 1; staffDraft = null; adminNav = "approve"; adminMoreView = null;
     staffSuccess = null; staffMoreView = null; staffError = "";
     setMsg("");
     resetBackRoot();
@@ -4441,22 +4493,93 @@ function staffHTML() {
   return '<div class="staff-shell">' + main + staffBottomNavHTML() + "</div>";
 }
 
-function managerHTML() {
-  return statsHTML(entries.filter(e => e.status !== "rejected")) +
-    sectionNavHTML([["reports", "Laporan"], ["board", "Kedudukan"],
-      ["security", "Keselamatan"]]) +
-    missingHTML() + whatsappHTML() + offdayRequestsHTML() + compareHTML() + weekdayHTML() +
-    '<div class="card" data-group="reports" data-entries-card><h2>Semua Rekod Kakitangan</h2>' +
+function adminBottomNavHTML() {
+  const pending = pendingApprovalCount();
+  const btn = (key, label) =>
+    '<button type="button" data-admin-nav="' + key + '" aria-pressed="' +
+    (adminNav === key) + '" class="' + (adminNav === key ? "on" : "") +
+    '">' + label +
+    (key === "approve" && pending
+      ? '<span class="nav-badge" aria-label="' + pending +
+        ' menunggu kelulusan">' + pending + "</span>" : "") +
+    "</button>";
+  return '<nav class="staff-bottom-nav admin-bottom-nav" aria-label="Navigasi">' +
+    btn("approve", "Luluskan") + btn("entries", "Rekod") +
+    btn("more", "Lagi") + "</nav>";
+}
+function bossApproveHTML(role) {
+  const pending = entries.filter(e => e.status === "pending")
+    .sort((a, b) => String(b.date).localeCompare(String(a.date)) ||
+      String(b.id).localeCompare(String(a.id)));
+  const offPending = offdays.some(o => o.status === "pending" &&
+    o.staffUid !== session.uid);
+  return statsHTML(entries.filter(e =>
+      e.date === todayISO() && e.status !== "rejected")) +
+    missingHTML() +
+    (offPending ? offdayRequestsHTML() : "") +
+    '<div class="card no-collapse" data-entries-card><h2>Menunggu kelulusan' +
+    (pending.length ? " (" + pending.length + ")" : "") + "</h2>" +
     bulkToolsHTML() +
-    entryFilterHTML("all", filterEntriesList(entries, entryFilter).length, entries.length) +
+    (pending.length
+      ? pending.map(e => '<div class="entry-item" id="entry-' +
+          esc(e.id) + '">' + entryCard(e, role) + "</div>").join("")
+      : "") +
+    "</div>" +
+    (!offPending ? offdayRequestsHTML() : "");
+}
+function bossEntriesHTML(role) {
+  const filtered = filterEntriesList(entries, entryFilter);
+  return '<div class="card no-collapse" data-entries-card><h2>' +
+    (role === "admin"
+      ? "Semua Rekod (Pentadbir boleh memadam)"
+      : "Semua Rekod Kakitangan") + "</h2>" +
+    entryFilterHTML("all", filtered.length, entries.length) +
     (entries.length
-      ? (filterEntriesList(entries, entryFilter).length
-          ? filterEntriesList(entries, entryFilter).map(e => '<div class="entry-item" id="entry-' +
-              esc(e.id) + '">' + entryCard(e, "manager") + "</div>").join("")
+      ? (filtered.length
+          ? filtered.map(e => '<div class="entry-item" id="entry-' +
+              esc(e.id) + '">' + entryCard(e, role) + "</div>").join("")
           : '<p class="mut">Tiada rekod sepadan dengan carian/tapisan ini.</p>')
       : '<p class="mut">Belum ada rekod.</p>') +
-    "</div>" + leaderboardHTML() + csvHTML() + changePasswordHTML();
+    "</div>" + whatsappHTML() + csvHTML();
 }
+function bossMoreHTML(role, cards) {
+  if (adminMoreView) {
+    const back = '<button class="ghost" type="button" data-admin-more="" style="margin-top:12px">Kembali</button>';
+    if (adminMoreView === "board")
+      return back + leaderboardHTML() + compareHTML() + weekdayHTML();
+    if (role === "admin" && adminMoreView === "menu") return back + cards.menu;
+    if (role === "admin" && adminMoreView === "accounts") return back + cards.accounts;
+    if (role === "admin" && adminMoreView === "backup") return back + backupHTML();
+    if (adminMoreView === "security") return back + changePasswordHTML();
+    if (role === "admin" && adminMoreView === "create") return back + cards.create;
+  }
+  const row = (view, label) =>
+    '<button class="staff-more-row" type="button" data-admin-more="' + view +
+    '"><span>' + label + '</span><span aria-hidden="true">›</span></button>';
+  const themeLabel = ($("themeBtn") && $("themeBtn").textContent) || "Tema";
+  const notifyLabel = ($("notifyBtn") && $("notifyBtn").textContent) ||
+    "Pemberitahuan";
+  return '<div class="card no-collapse"><h2>Lagi</h2>' +
+    row("board", "Kedudukan") +
+    (role === "admin" ? row("menu", "Menu & Sasaran") : "") +
+    (role === "admin" ? row("accounts", "Akaun Kakitangan dan Pengurus") : "") +
+    (role === "admin" ? row("backup", "Sandaran dan Pemulihan") : "") +
+    row("security", "Tukar Kata Laluan Saya") +
+    '<button class="staff-more-row" type="button" data-admin-theme="1"><span>' +
+    esc(themeLabel) + '</span><span aria-hidden="true">›</span></button>' +
+    '<button class="staff-more-row" type="button" data-admin-notify="1"><span>' +
+    esc(notifyLabel) + '</span><span aria-hidden="true">›</span></button>' +
+    '<button class="staff-more-row" type="button" data-admin-logout="1"><span>Log Keluar</span><span aria-hidden="true">›</span></button>' +
+    (role === "admin" ? row("create", "Cipta Akaun") : "") +
+    "</div>";
+}
+function bossHTML(role, cards) {
+  const main = adminNav === "entries" ? bossEntriesHTML(role)
+    : adminNav === "more" ? bossMoreHTML(role, cards || {})
+    : bossApproveHTML(role);
+  return '<div class="admin-shell">' + main + adminBottomNavHTML() + "</div>";
+}
+function managerHTML() { return bossHTML("manager", {}); }
 function adminHTML() {
   const staffRows = users.filter(u => u.role !== "admin").map(u =>
     '<div class="person"><span class="avatar" aria-hidden="true">' + esc(initials(u.name)) +
@@ -4474,17 +4597,16 @@ function adminHTML() {
     '<input id="target-' + esc(i) + '" type="number" min="0" step="1" value="' +
     (appConfig.targets[i] || 0) + '"></div>').join("");
   const accountCount = users.filter(u => u.role !== "admin").length;
-  return statsHTML(entries.filter(e => e.status !== "rejected")) +
-    sectionNavHTML([["accounts", "Akaun"], ["menu", "Menu & Sasaran"],
-      ["reports", "Laporan"], ["board", "Kedudukan"],
-      ["security", "Keselamatan"]]) +
-    '<div class="card" data-group="accounts"><h2>Akaun Kakitangan dan Pengurus</h2>' +
+  const cards = {
+    accounts:
+    '<div class="card"><h2>Akaun Kakitangan dan Pengurus</h2>' +
     '<p class="card-sub">' + accountCount + ' akaun. Kakitangan yang dinyahaktifkan tidak boleh log masuk.</p>' +
     (resetResults.length ? '<p class="mut">Tetapan semula kata laluan terakhir: ' +
       esc(resetResults[0].targetName || "") + " — " +
       (resetResults[0].status === "done" ? "berjaya" : "gagal — sila cuba lagi") + "</p>" : "") +
-    staffRows + "</div>" +
-    '<div class="card" data-group="accounts"><h2>Cipta Akaun</h2>' +
+    staffRows + "</div>",
+    create:
+    '<div class="card"><h2>Cipta Akaun</h2>' +
     '<p class="card-sub">Kakitangan tidak mendaftar sendiri. Anda mencipta log masuk mereka di sini.</p>' +
     '<div class="two"><div><label for="newName">Nama penuh</label>' +
     '<input id="newName" type="text" placeholder="Contoh: Aisyah"></div>' +
@@ -4495,31 +4617,23 @@ function adminHTML() {
     '<div><label for="newPass">Kata laluan sementara</label>' +
     '<input id="newPass" type="password" autocomplete="new-password" placeholder="Minimum 6 aksara"></div></div>' +
     '<p class="mut">Berikan kata laluan ini kepada kakitangan. Kakitangan tidak boleh menukar kata laluan sendiri. Pentadbir boleh menetapkan semula kata laluan mereka dengan butang Tetapkan semula kata laluan di atas.</p>' +
-    '<button class="btn" type="button" data-action="create-account" style="margin-top:12px">Cipta akaun</button></div>' +
-    '<div class="card" data-group="menu"><h2>Item Menu</h2>' +
+    '<button class="btn" type="button" data-action="create-account" style="margin-top:12px">Cipta akaun</button></div>',
+    menu:
+    '<div class="card"><h2>Item Menu</h2>' +
     '<p class="card-sub">Item baharu akan terus muncul dalam borang rekod kakitangan.</p>' +
     '<div class="chips">' + appConfig.items.map(i =>
       '<span class="chip">' + esc(i) + "</span>").join("") + "</div>" +
     '<label for="newItem">Item menu baharu</label><input id="newItem" type="text" placeholder="Contoh: Ribeye">' +
     '<button class="btn" type="button" data-action="add-item" style="margin-top:12px">Tambah item menu</button></div>' +
-    '<div class="card" data-group="menu"><h2>Sasaran Bulanan (setiap kakitangan)</h2>' +
+    '<div class="card"><h2>Sasaran Bulanan (setiap kakitangan)</h2>' +
     '<p class="card-sub">Kemajuan kedudukan diukur berdasarkan sasaran ini.</p><div class="two">' + targetFields +
     '<div><label for="target-reviews">Google Reviews — sasaran bulanan</label>' +
     '<input id="target-reviews" type="number" min="0" step="1" value="' +
     (appConfig.targets.reviews || 0) + '"></div></div>' +
     '<button class="btn" type="button" data-action="save-targets" style="margin-top:12px">Simpan sasaran</button></div>' +
-    perStaffTargetsHTML() +
-    missingHTML() + whatsappHTML() + offdayRequestsHTML() + compareHTML() + weekdayHTML() +
-    '<div class="card" data-group="reports" data-entries-card><h2>Semua Rekod (Pentadbir boleh memadam)</h2>' +
-    bulkToolsHTML() +
-    entryFilterHTML("all", filterEntriesList(entries, entryFilter).length, entries.length) +
-    (entries.length
-      ? (filterEntriesList(entries, entryFilter).length
-          ? filterEntriesList(entries, entryFilter).map(e => '<div class="entry-item" id="entry-' +
-              esc(e.id) + '">' + entryCard(e, "admin") + "</div>").join("")
-          : '<p class="mut">Tiada rekod sepadan dengan carian/tapisan ini.</p>')
-      : '<p class="mut">Belum ada rekod.</p>') +
-    "</div>" + leaderboardHTML() + csvHTML() + backupHTML() + changePasswordHTML();
+    perStaffTargetsHTML()
+  };
+  return bossHTML("admin", cards);
 }
 function renderDashboard() {
   if (!session) return;
@@ -4547,7 +4661,13 @@ function renderDashboard() {
   }
   const topActions = document.querySelector(".topbar-actions");
   if (topActions)
-    topActions.style.display = session.role === "staff" ? "none" : "";
+    topActions.style.display = "none";
+  if (session.role !== "staff" && urlSection) {
+    const mapped = mapAdminSection(urlSection);
+    adminNav = mapped[0]; adminMoreView = mapped[1];
+    urlSection = null;
+    try { history.replaceState(history.state, "", location.pathname); } catch (e) {}
+  }
   if (session.role === "staff" && urlSection) {
     if (urlSection === "board") { staffNav = "more"; staffMoreView = "board"; }
     else if (urlSection === "entry" || urlSection === "entries")
@@ -4771,15 +4891,8 @@ $("appToast").addEventListener("click", () => {
       else staffGo("entries", null);
       return;
     }
-    const fromSection = activeSection[session.role];
-    if (fromSection !== toastSection)
-      backPush({ kind: "section", role: session.role,
-        from: fromSection, to: toastSection });
-    activeSection[session.role] = toastSection;
-    saveUiPref("traklySection", activeSection);
-    applySection();
-    const bar = document.querySelector(".secnav");
-    if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
+    const mapped = mapAdminSection(toastSection);
+    adminGo(mapped[0], mapped[1]);
   }
 });
 function openPhotoViewer(src, caption, fromBack) {
@@ -4856,6 +4969,28 @@ $("dashboard").addEventListener("click", ev => {
     return;
   }
   if (ev.target.closest("[data-staff-logout]")) {
+    $("logoutBtn").click(); return;
+  }
+  const adminNavBtn = ev.target.closest("[data-admin-nav]");
+  if (adminNavBtn && session && session.role !== "staff") {
+    adminGo(adminNavBtn.dataset.adminNav,
+      adminNavBtn.dataset.adminNav === "more" ? adminMoreView : null);
+    return;
+  }
+  const adminMoreBtn = ev.target.closest("[data-admin-more]");
+  if (adminMoreBtn && session && session.role !== "staff") {
+    adminGo("more", adminMoreBtn.dataset.adminMore || null);
+    return;
+  }
+  if (ev.target.closest("[data-admin-theme]")) {
+    $("themeBtn").click(); renderDashboard(); return;
+  }
+  if (ev.target.closest("[data-admin-notify]")) {
+    $("notifyBtn").click();
+    setTimeout(() => { if (session && session.role !== "staff") renderDashboard(); }, 400);
+    return;
+  }
+  if (ev.target.closest("[data-admin-logout]")) {
     $("logoutBtn").click(); return;
   }
   const successBtn = ev.target.closest("[data-staff-success]");
@@ -4947,16 +5082,9 @@ $("dashboard").addEventListener("click", ev => {
     return;
   }
   const nav = ev.target.closest("[data-nav]");
-  if (nav && session) {
-    const fromSection = activeSection[session.role];
-    if (fromSection !== nav.dataset.nav)
-      backPush({ kind: "section", role: session.role,
-        from: fromSection, to: nav.dataset.nav });
-    activeSection[session.role] = nav.dataset.nav;
-    saveUiPref("traklySection", activeSection);
-    applySection();
-    const bar = document.querySelector(".secnav");
-    if (bar) bar.scrollIntoView({ behavior: "smooth", block: "start" });
+  if (nav && session && session.role !== "staff") {
+    const mapped = mapAdminSection(nav.dataset.nav);
+    adminGo(mapped[0], mapped[1]);
   }
 });
 $("dashboard").addEventListener("input", ev => {
